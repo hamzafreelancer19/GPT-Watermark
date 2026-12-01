@@ -16,9 +16,9 @@ export const dynamic = 'force-dynamic';
 export default async function CreditPricingPage() {
   const jar = await cookies();
   const session = await readSession(jar.get(SESSION_COOKIE)?.value);
-  if (!session) redirect('/login?next=/pricing');
+  if (!session) redirect('/sign-in?next=/pricing');
   const user = await findUser(session);
-  if (!user || user.disabled) redirect('/login?next=/pricing');
+  if (!user || user.disabled) redirect('/sign-in?next=/pricing');
 
   return (
     <div className="admin-shell min-h-[100dvh] text-zinc-900">

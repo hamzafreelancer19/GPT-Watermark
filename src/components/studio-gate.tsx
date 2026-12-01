@@ -56,7 +56,7 @@ const toolRoutes = [
 ];
 
 function isAuthPath(pathname: string) {
-  return pathname === '/login' || pathname === '/register';
+  return pathname === '/sign-in' || pathname === '/sign-up';
 }
 
 export function StudioGate({ children }: { children: React.ReactNode }) {
@@ -82,6 +82,20 @@ export function StudioGate({ children }: { children: React.ReactNode }) {
         const response = await fetch('/api/auth/me', { cache: 'no-store' });
         if (cancel) return;
         if (response.status === 401 && !isAuthPath(pathname)) {
+          if (pathname === '/') {
+            setState({
+              ready: true,
+              role: null,
+              username: null,
+              displayName: null,
+              createdAt: null,
+              maintenance: false,
+              tools: defaultTools,
+              credits: 0,
+              unlimitedCredits: false,
+            });
+            return;
+          }
           await new Promise((resolve) => window.setTimeout(resolve, 400));
           if (cancel) return;
           const again = await fetch('/api/auth/me', { cache: 'no-store' });
@@ -118,7 +132,7 @@ export function StudioGate({ children }: { children: React.ReactNode }) {
           if (again.status === 401) {
             await fetch('/api/auth/logout', { method: 'POST' });
             if (!cancel) {
-              router.replace('/login');
+              router.replace('/sign-in');
               router.refresh();
             }
             setState((current) => ({ ...current, ready: true, role: null }));

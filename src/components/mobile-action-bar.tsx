@@ -22,6 +22,8 @@ interface MobileActionBarProps {
   downloadStatus: { kind: 'success' | 'error'; message: string } | null;
   savingDownload: boolean;
   downloadDisabled?: boolean;
+  downloadsEnabled?: boolean;
+  copyEnabled?: boolean;
   onReset: () => void;
   onDownload: () => void;
 }
@@ -35,6 +37,8 @@ export function MobileActionBar({
   downloadStatus,
   savingDownload,
   downloadDisabled = false,
+  downloadsEnabled = true,
+  copyEnabled = true,
   onReset,
   onDownload,
 }: MobileActionBarProps) {
@@ -140,20 +144,22 @@ export function MobileActionBar({
         <div className="flex items-center gap-2 shrink-0">
           {workflow === 'cleaned' && cleaned ? (
             <>
-              <button
-                type="button"
-                onClick={copyImage}
-                title="Copy clean image"
-                className="focus-ring flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-300 bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition shadow-2xs"
-              >
-                {copied ? (
-                  <Check size={15} className="text-emerald-500" />
-                ) : (
-                  <Copy size={15} />
-                )}
-              </button>
+              {copyEnabled && (
+                <button
+                  type="button"
+                  onClick={copyImage}
+                  title="Copy clean image"
+                  className="focus-ring flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-300 bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition shadow-2xs"
+                >
+                  {copied ? (
+                    <Check size={15} className="text-emerald-500" />
+                  ) : (
+                    <Copy size={15} />
+                  )}
+                </button>
+              )}
 
-              {downloadFolderName ? (
+              {downloadsEnabled && downloadFolderName ? (
                 <button
                   data-testid="button-mobile-download"
                   type="button"
@@ -173,7 +179,7 @@ export function MobileActionBar({
                   )}
                   <span>{downloadDisabled ? 'Naming…' : savingDownload ? 'Saving…' : 'Save'}</span>
                 </button>
-              ) : (
+              ) : downloadsEnabled ? (
                 <a
                   data-testid="button-mobile-download"
                   href={cleaned.url}
@@ -189,7 +195,7 @@ export function MobileActionBar({
                   <ArrowDownToLine size={14} />
                   <span>{downloadDisabled ? 'Naming…' : 'Save'}</span>
                 </a>
-              )}
+              ) : null}
 
               <button
                 type="button"

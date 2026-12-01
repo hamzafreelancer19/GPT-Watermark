@@ -1,17 +1,11 @@
-import type { Metadata } from 'next';
-import { LoginForm } from '@/components/login-form';
-import { safeNext } from '@/lib/auth';
+import { redirect } from 'next/navigation';
 
-export const metadata: Metadata = {
-  title: 'Sign in',
-  robots: { index: false, follow: false },
-};
-
-export default async function LoginPage({
+export default async function LegacyLoginPage({
   searchParams,
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
-  const params = await searchParams;
-  return <LoginForm next={safeNext(params.next)} />;
+  const { next } = await searchParams;
+  const query = next ? `?next=${encodeURIComponent(next)}` : '';
+  redirect(`/sign-in${query}`);
 }

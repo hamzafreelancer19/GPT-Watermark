@@ -8,6 +8,7 @@ interface FileDropProps {
   onFiles: (files: File[]) => void;
   busy: boolean;
   busyLabel?: string;
+  multiple?: boolean;
 }
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
@@ -18,7 +19,7 @@ function imageFiles(list: FileList | File[] | null | undefined) {
   );
 }
 
-export function FileDrop({ onFiles, busy, busyLabel }: FileDropProps) {
+export function FileDrop({ onFiles, busy, busyLabel, multiple = true }: FileDropProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -92,7 +93,7 @@ export function FileDrop({ onFiles, busy, busyLabel }: FileDropProps) {
         data-testid="input-image-file"
         className="hidden"
         type="file"
-        multiple
+        multiple={multiple}
         accept="image/jpeg,image/png,image/webp,image/gif"
         onChange={(event) => {
           accept(event.target.files);
@@ -115,7 +116,9 @@ export function FileDrop({ onFiles, busy, busyLabel }: FileDropProps) {
       <p className="mt-1 max-w-[300px] text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
         {busy
           ? 'Scanning cryptographic headers and OpenAI provenance manifests locally'
-          : 'One or many. JPEG, PNG, and WebP up to 50 MB each'}
+          : multiple
+            ? 'One or many. JPEG, PNG, and WebP up to 50 MB each'
+            : 'One image at a time. JPEG, PNG, and WebP up to 50 MB each'}
       </p>
 
       <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">

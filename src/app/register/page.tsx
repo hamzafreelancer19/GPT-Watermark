@@ -1,27 +1,15 @@
-import type { Metadata } from 'next';
-import { RegisterForm } from '@/components/register-form';
-import { safeNext } from '@/lib/auth';
-import { getSettings } from '@/lib/store';
+import { redirect } from 'next/navigation';
 
-export const metadata: Metadata = {
-  title: 'Create account',
-  robots: { index: false, follow: false },
-};
-
-export const dynamic = 'force-dynamic';
-
-export default async function RegisterPage({
+export default async function LegacyRegisterPage({
   searchParams,
 }: {
   searchParams: Promise<{ next?: string; ref?: string }>;
 }) {
   const params = await searchParams;
-  const settings = await getSettings();
-  return (
-    <RegisterForm
-      next={safeNext(params.next)}
-      enabled={settings.registrationEnabled}
-      referralCode={params.ref || ''}
-    />
-  );
+  const query = new URLSearchParams();
+  if (params.next) query.set('next', params.next);
+  if (params.ref) query.set('ref', params.ref);
+  const serialized = query.toString();
+  const suffix = serialized ? `?${serialized}` : '';
+  redirect(`/sign-up${suffix}`);
 }

@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
 export default async function AdminPage() {
   const jar = await cookies();
   const session = await readSession(jar.get(SESSION_COOKIE)?.value);
-  if (!session) redirect('/login?next=/admin');
+  if (!session) redirect('/sign-in?next=/admin');
   const user = await findUser(session);
   if (!user || user.disabled || user.role !== 'admin') redirect('/');
 

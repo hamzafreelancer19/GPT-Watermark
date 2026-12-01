@@ -16,9 +16,9 @@ export const dynamic = 'force-dynamic';
 export default async function UserProfilePage() {
   const jar = await cookies();
   const session = await readSession(jar.get(SESSION_COOKIE)?.value);
-  if (!session) redirect('/login?next=/profile');
+  if (!session) redirect('/sign-in?next=/profile');
   const user = await findUser(session);
-  if (!user || user.disabled) redirect('/login?next=/profile');
+  if (!user || user.disabled) redirect('/sign-in?next=/profile');
   const activePlan = await getLatestApprovedPlan(user.id);
 
   return (

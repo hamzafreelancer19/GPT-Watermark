@@ -26,6 +26,8 @@ interface ImageStageProps {
   downloadFolderName?: string | null;
   onDownload?: () => void;
   downloadDisabled?: boolean;
+  downloadsEnabled?: boolean;
+  copyEnabled?: boolean;
 }
 
 type ViewMode = 'slider' | 'source' | 'clean' | 'side';
@@ -36,6 +38,8 @@ export function ImageStage({
   downloadFolderName,
   onDownload,
   downloadDisabled = false,
+  downloadsEnabled = true,
+  copyEnabled = true,
 }: ImageStageProps) {
   const [sourceUrl, setSourceUrl] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('clean');
@@ -187,7 +191,7 @@ export function ImageStage({
                   </div>
 
                   {/* Immediate Download & Copy Button on Stage */}
-                  {downloadFolderName && onDownload ? (
+                  {downloadsEnabled && downloadFolderName && onDownload ? (
                     <button
                       type="button"
                       onClick={onDownload}
@@ -198,7 +202,7 @@ export function ImageStage({
                       <ArrowDownToLine size={13} />
                       <span>{downloadDisabled ? 'Naming…' : 'Save'}</span>
                     </button>
-                  ) : (
+                  ) : downloadsEnabled ? (
                     <a
                       href={cleaned.url}
                       download={cleaned.name}
@@ -214,19 +218,21 @@ export function ImageStage({
                       <ArrowDownToLine size={13} />
                       <span>{downloadDisabled ? 'Naming…' : 'Save'}</span>
                     </a>
-                  )}
+                  ) : null}
 
-                  <button
-                    onClick={copyImage}
-                    title="Copy to clipboard"
-                    className="focus-ring flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 transition"
-                  >
-                    {copied ? (
-                      <Check size={13} className="text-emerald-500" />
-                    ) : (
-                      <Copy size={13} />
-                    )}
-                  </button>
+                  {copyEnabled && (
+                    <button
+                      onClick={copyImage}
+                      title="Copy to clipboard"
+                      className="focus-ring flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 transition"
+                    >
+                      {copied ? (
+                        <Check size={13} className="text-emerald-500" />
+                      ) : (
+                        <Copy size={13} />
+                      )}
+                    </button>
+                  )}
                 </>
               )}
 
@@ -424,7 +430,7 @@ export function ImageStage({
                 )}
               </div>
               <div className="flex items-center gap-2">
-                {cleaned &&
+                {cleaned && downloadsEnabled &&
                   (downloadFolderName && onDownload ? (
                     <button
                       type="button"

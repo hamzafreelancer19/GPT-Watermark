@@ -16,9 +16,9 @@ export const dynamic = 'force-dynamic';
 export default async function ReferralDashboardPage() {
   const jar = await cookies();
   const session = await readSession(jar.get(SESSION_COOKIE)?.value);
-  if (!session) redirect('/login?next=/referrals');
+  if (!session) redirect('/sign-in?next=/referrals');
   const user = await findUser(session);
-  if (!user || user.disabled) redirect('/login?next=/referrals');
+  if (!user || user.disabled) redirect('/sign-in?next=/referrals');
 
   return (
     <div className="admin-shell min-h-[100dvh] text-zinc-900">

@@ -55,9 +55,11 @@ export function LoginForm({ next }: { next: string }) {
             <p className="mt-4 font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-700">
               GPT Watermark Clear
             </p>
-            <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight">Welcome back</h1>
+            <h1 className="mt-2 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+              Sign in to your account
+            </h1>
             <p className="mt-2 max-w-xs text-sm leading-6 text-zinc-500">
-              Enter your credentials to access your workspace.
+              Enter your account details to access your workspace and continue cleaning images.
             </p>
           </div>
 
@@ -117,10 +119,10 @@ export function LoginForm({ next }: { next: string }) {
           <p className="mt-5 text-center text-sm text-zinc-500">
             New here?{' '}
             <Link
-              href={next && next !== '/' ? `/register?next=${encodeURIComponent(next)}` : '/register'}
+              href={next && next !== '/' ? `/sign-up?next=${encodeURIComponent(next)}` : '/sign-up'}
               className="font-semibold text-emerald-700 hover:text-emerald-800"
             >
-              Create an account
+              Sign up
             </Link>
           </p>
         </section>

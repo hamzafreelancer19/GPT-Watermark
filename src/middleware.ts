@@ -23,6 +23,11 @@ const OPEN_API = new Set([
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
+  if (pathname === '/login' || pathname === '/register') {
+    const destination = pathname === '/login' ? '/sign-in' : '/sign-up';
+    return NextResponse.redirect(new URL(`${destination}${search}`, request.url), 308);
+  }
+
   if (
     pathname.startsWith('/_next') ||
     pathname.startsWith('/wasm') ||
@@ -33,20 +38,21 @@ export async function middleware(request: NextRequest) {
 
   const session = await readSession(request.cookies.get(SESSION_COOKIE)?.value);
   const isAuthPage =
-    pathname === '/login' ||
-    pathname === '/register' ||
+    pathname === '/sign-in' ||
+    pathname === '/sign-up' ||
     pathname === '/api/auth/login' ||
     pathname === '/api/auth/register' ||
     OPEN_API.has(pathname);
 
   if (isAuthPage) {
-    if (session && (pathname === '/login' || pathname === '/register')) {
+    if (session && (pathname === '/sign-in' || pathname === '/sign-up')) {
       return NextResponse.redirect(new URL(session.role === 'admin' ? '/admin' : '/', request.url));
     }
     return NextResponse.next();
   }
 
   const isPublicPage =
+    pathname === '/' ||
     pathname === '/about' ||
     pathname === '/contact' ||
     pathname === '/blog' ||
@@ -59,7 +65,7 @@ export async function middleware(request: NextRequest) {
     if (pathname.startsWith('/api/')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    const login = new URL('/login', request.url);
+    const login = new URL('/sign-in', request.url);
     login.searchParams.set('next', safeNext(`${pathname}${search}`));
     return NextResponse.redirect(login);
   }

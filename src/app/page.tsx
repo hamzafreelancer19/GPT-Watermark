@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowDownToLine,
   ArrowRight,
   Check,
   CircleHelp,
@@ -49,6 +50,18 @@ import { useStudio } from '@/components/studio-gate';
 
 type DownloadStatus = { kind: 'success' | 'error'; message: string } | null;
 
+const ANONYMOUS_TRIAL_LIMIT = 3;
+const ANONYMOUS_TRIAL_STORAGE_KEY = 'gpt-watermark-clear-anonymous-trial-v1';
+
+function readAnonymousTrialCount() {
+  const storedCount = window.localStorage.getItem(ANONYMOUS_TRIAL_STORAGE_KEY);
+  if (storedCount === null) return 0;
+  const count = Number(storedCount);
+  return Number.isSafeInteger(count) && count >= 0
+    ? Math.min(count, ANONYMOUS_TRIAL_LIMIT)
+    : ANONYMOUS_TRIAL_LIMIT;
+}
+
 function StudioApp() {
   const studio = useStudio();
   const [file, setFile] = useState<File | null>(null);
@@ -65,11 +78,35 @@ function StudioApp() {
   const [downloadStatus, setDownloadStatus] = useState<DownloadStatus>(null);
   const [savingDownload, setSavingDownload] = useState(false);
   const [renameInProgress, setRenameInProgress] = useState(false);
+  const [trialUsed, setTrialUsed] = useState(0);
+  const [trialStorageReady, setTrialStorageReady] = useState(false);
+  const [trialStorageError, setTrialStorageError] = useState('');
+  const [trialResults, setTrialResults] = useState<CleanResult[]>([]);
 
   const educationRef = useRef<HTMLDivElement>(null);
   const auditCounterRef = useRef<number>(0);
   const cleanedUrlRef = useRef<string | null>(null);
+  const trialResultUrlsRef = useRef<Set<string>>(new Set());
   const preCleanedResultRef = useRef<CleanedRasterResult | null>(null);
+
+  useEffect(() => {
+    if (!studio.ready) return;
+    if (studio.role) {
+      setTrialStorageError('');
+      setTrialStorageReady(true);
+      return;
+    }
+
+    try {
+      setTrialUsed(readAnonymousTrialCount());
+      setTrialStorageError('');
+    } catch {
+      setTrialUsed(ANONYMOUS_TRIAL_LIMIT);
+      setTrialStorageError('Browser storage is unavailable, so the free-trial limit cannot be verified.');
+    } finally {
+      setTrialStorageReady(true);
+    }
+  }, [studio.ready, studio.role]);
 
   // Pre-warm WASM SDK immediately on mount
   useEffect(() => {
@@ -106,7 +143,14 @@ function StudioApp() {
   };
 
   const handleDownload = async () => {
-    if (!cleaned || !downloadFolder) return;
+    if (
+      !studio.role ||
+      !cleaned ||
+      trialResultUrlsRef.current.has(cleaned.url) ||
+      !downloadFolder
+    ) {
+      return;
+    }
     setSavingDownload(true);
     setDownloadStatus(null);
     try {
@@ -125,17 +169,161 @@ function StudioApp() {
     }
   };
 
+  const handleClean = useCallback(async (
+    targetFile: File,
+    targetAudit: Audit,
+    auditId: number,
+    rasterPromise: Promise<CleanedRasterResult | null>,
+  ) => {
+    if (auditCounterRef.current !== auditId) return;
+    const isGuestTrial = !studio.role;
+    if (isGuestTrial && (!trialStorageReady || trialStorageError || trialUsed >= ANONYMOUS_TRIAL_LIMIT)) {
+      setError(
+        trialStorageError ||
+          (trialUsed >= ANONYMOUS_TRIAL_LIMIT
+            ? 'Your three-image free trial is complete. Sign in to continue.'
+            : 'Please wait while the free-trial limit is checked.'),
+      );
+      setWorkflow('error');
+      return;
+    }
+
+    setWorkflow('cleaning');
+    setError('');
+    let outputUrl: string | null = null;
+
+    try {
+      if (!isGuestTrial) {
+        const access = await fetch('/api/studio/access?tool=watermark');
+        if (auditCounterRef.current !== auditId) return;
+        if (!access.ok) {
+          const data = (await access.json().catch(() => null)) as { error?: string } | null;
+          setError(data?.error || 'This tool is turned off.');
+          setWorkflow(access.status === 401 ? 'idle' : 'error');
+          if (access.status === 401) window.location.assign('/sign-in');
+          return;
+        }
+      }
+
+      let raster = await rasterPromise;
+      if (auditCounterRef.current !== auditId) return;
+      if (!raster) {
+        raster = await sanitizeImageRaster(targetFile);
+        outputUrl = raster.url;
+        if (auditCounterRef.current !== auditId) {
+          URL.revokeObjectURL(raster.url);
+          return;
+        }
+      }
+      outputUrl = raster.url;
+
+      const removed = targetAudit.groups.filter((group) => isSignalStatus(group.status)).length;
+      const result: CleanResult = {
+        ...raster,
+        removed,
+      };
+
+      let creditUsage: { credits?: number; unlimited?: boolean } | null = null;
+      if (isGuestTrial) {
+        let storedCount: number;
+        try {
+          storedCount = readAnonymousTrialCount();
+        } catch {
+          setTrialUsed(ANONYMOUS_TRIAL_LIMIT);
+          setTrialStorageError('Browser storage is unavailable, so the free-trial limit cannot be verified.');
+          throw new Error('Browser storage is unavailable, so your free-trial access cannot be verified.');
+        }
+        if (storedCount >= ANONYMOUS_TRIAL_LIMIT) {
+          throw new Error('Your three-image free trial is complete. Sign in to continue.');
+        }
+        const nextCount = storedCount + 1;
+        try {
+          window.localStorage.setItem(ANONYMOUS_TRIAL_STORAGE_KEY, String(nextCount));
+        } catch {
+          setTrialUsed(ANONYMOUS_TRIAL_LIMIT);
+          setTrialStorageError('Browser storage is unavailable, so the free-trial limit cannot be verified.');
+          throw new Error('Browser storage is unavailable, so your free-trial access cannot be verified.');
+        }
+        setTrialUsed(nextCount);
+      } else {
+        const charge = await fetch('/api/credits/spend', { method: 'POST' });
+        if (auditCounterRef.current !== auditId) return;
+        if (!charge.ok) {
+          const data = (await charge.json().catch(() => null)) as { error?: string; credits?: number } | null;
+          if (charge.status === 402) {
+            setCreditsEmpty(data?.credits === 0);
+            setUpgradeRequired(true);
+          }
+          throw new Error(data?.error || 'Could not use credits for this image.');
+        }
+        creditUsage = (await charge.json()) as { credits?: number; unlimited?: boolean };
+        if (auditCounterRef.current !== auditId) return;
+      }
+
+      if (
+        cleanedUrlRef.current &&
+        cleanedUrlRef.current !== raster.url &&
+        !trialResultUrlsRef.current.has(cleanedUrlRef.current)
+      ) {
+        URL.revokeObjectURL(cleanedUrlRef.current);
+      }
+      cleanedUrlRef.current = raster.url;
+      preCleanedResultRef.current = null;
+      if (isGuestTrial) {
+        trialResultUrlsRef.current.add(raster.url);
+        setTrialResults((current) => [...current, result]);
+      }
+      setCleaned(result);
+      setRenameInProgress(!isGuestTrial);
+      setWorkflow('cleaned');
+      if (creditUsage && !creditUsage.unlimited && creditUsage.credits === 0) {
+        setCreditsEmpty(true);
+        setUpgradeRequired(true);
+      }
+    } catch (reason) {
+      if (auditCounterRef.current !== auditId) return;
+      if (outputUrl && !trialResultUrlsRef.current.has(outputUrl)) {
+        URL.revokeObjectURL(outputUrl);
+        if (preCleanedResultRef.current?.url === outputUrl) {
+          preCleanedResultRef.current = null;
+        }
+      }
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : 'Could not create a cleaned copy.',
+      );
+      setWorkflow('error');
+    }
+  }, [studio.role, trialStorageError, trialStorageReady, trialUsed]);
+
   const handleFile = useCallback(async (nextFile: File) => {
-    // Increment counter to ignore stale out-of-order async promises
+    const isGuestTrial = studio.ready && !studio.role;
+    if (
+      !studio.ready ||
+      (isGuestTrial &&
+        (!trialStorageReady || trialStorageError || trialUsed >= ANONYMOUS_TRIAL_LIMIT))
+    ) {
+      setError(
+        trialStorageError ||
+          (trialUsed >= ANONYMOUS_TRIAL_LIMIT
+            ? 'Your three-image free trial is complete. Sign in to continue.'
+            : 'Please wait while the free-trial limit is checked.'),
+      );
+      return;
+    }
+
     const currentAuditId = ++auditCounterRef.current;
     setDownloadStatus(null);
     setUpgradeRequired(false);
 
-    // Revoke previous clean URL if any
-    if (cleanedUrlRef.current) {
+    if (
+      cleanedUrlRef.current &&
+      !trialResultUrlsRef.current.has(cleanedUrlRef.current)
+    ) {
       URL.revokeObjectURL(cleanedUrlRef.current);
-      cleanedUrlRef.current = null;
     }
+    cleanedUrlRef.current = null;
     if (preCleanedResultRef.current?.url) {
       URL.revokeObjectURL(preCleanedResultRef.current.url);
       preCleanedResultRef.current = null;
@@ -149,7 +337,6 @@ function StudioApp() {
     setWorkflow('auditing');
     setOpenGroup(null);
 
-    // Parallel Pipeline: Pre-sanitize raster in background while inspecting metadata
     const cleanPromise = sanitizeImageRaster(nextFile)
       .then((res) => {
         if (auditCounterRef.current === currentAuditId) {
@@ -175,88 +362,26 @@ function StudioApp() {
         setWorkflow('error');
       }
     }
-  }, []);
-
-  const handleClean = async (
-    targetFile: File,
-    targetAudit: Audit,
-    auditId: number,
-    rasterPromise: Promise<CleanedRasterResult | null>,
-  ) => {
-    if (auditCounterRef.current !== auditId) return;
-    setWorkflow('cleaning');
-    setError('');
-
-    try {
-      const access = await fetch('/api/studio/access?tool=watermark');
-      if (auditCounterRef.current !== auditId) return;
-      if (!access.ok) {
-        const data = (await access.json().catch(() => null)) as { error?: string } | null;
-        setError(data?.error || 'This tool is turned off.');
-        setWorkflow(access.status === 401 ? 'idle' : 'error');
-        if (access.status === 401) window.location.assign('/login');
-        return;
-      }
-
-      let raster = await rasterPromise;
-      if (auditCounterRef.current !== auditId) return;
-      if (!raster) {
-        raster = await sanitizeImageRaster(targetFile);
-        if (auditCounterRef.current !== auditId) {
-          URL.revokeObjectURL(raster.url);
-          return;
-        }
-      }
-
-      const removed = targetAudit.groups.filter((group) => isSignalStatus(group.status)).length;
-      const result: CleanResult = {
-        ...raster,
-        removed,
-      };
-
-      const charge = await fetch('/api/credits/spend', { method: 'POST' });
-      if (auditCounterRef.current !== auditId) return;
-      if (!charge.ok) {
-        const data = (await charge.json().catch(() => null)) as { error?: string; credits?: number } | null;
-        if (charge.status === 402) {
-          setCreditsEmpty(data?.credits === 0);
-          setUpgradeRequired(true);
-        }
-        throw new Error(data?.error || 'Could not use credits for this image.');
-      }
-      const creditUsage = (await charge.json()) as { credits?: number; unlimited?: boolean };
-      if (auditCounterRef.current !== auditId) return;
-
-      if (cleanedUrlRef.current && cleanedUrlRef.current !== raster.url) {
-        URL.revokeObjectURL(cleanedUrlRef.current);
-      }
-      cleanedUrlRef.current = raster.url;
-      setCleaned(result);
-      setRenameInProgress(true);
-      setWorkflow('cleaned');
-      if (!creditUsage.unlimited && creditUsage.credits === 0) {
-        setCreditsEmpty(true);
-        setUpgradeRequired(true);
-      }
-    } catch (reason) {
-      if (auditCounterRef.current !== auditId) return;
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : 'Could not create a cleaned copy.',
-      );
-      setWorkflow('error');
-    }
-  };
+  }, [
+    handleClean,
+    studio.ready,
+    studio.role,
+    trialStorageError,
+    trialStorageReady,
+    trialUsed,
+  ]);
 
   const reset = () => {
     auditCounterRef.current++;
     setDownloadStatus(null);
     setUpgradeRequired(false);
-    if (cleanedUrlRef.current) {
+    if (
+      cleanedUrlRef.current &&
+      !trialResultUrlsRef.current.has(cleanedUrlRef.current)
+    ) {
       URL.revokeObjectURL(cleanedUrlRef.current);
-      cleanedUrlRef.current = null;
     }
+    cleanedUrlRef.current = null;
     if (preCleanedResultRef.current?.url) {
       URL.revokeObjectURL(preCleanedResultRef.current.url);
       preCleanedResultRef.current = null;
@@ -285,12 +410,26 @@ function StudioApp() {
   );
 
   const isBusy = workflow === 'auditing' || workflow === 'cleaning';
+  const isGuestTrial = studio.ready && !studio.role;
+  const trialLimitReached =
+    isGuestTrial && trialStorageReady && trialUsed >= ANONYMOUS_TRIAL_LIMIT;
+  const isCurrentTrialOutput = cleaned
+    ? trialResultUrlsRef.current.has(cleaned.url)
+    : false;
+  const canDownloadCurrent =
+    Boolean(studio.role) || (isGuestTrial && isCurrentTrialOutput);
 
   useEffect(() => {
     return () => {
-      if (cleanedUrlRef.current) {
+      if (
+        cleanedUrlRef.current &&
+        !trialResultUrlsRef.current.has(cleanedUrlRef.current)
+      ) {
         URL.revokeObjectURL(cleanedUrlRef.current);
         cleanedUrlRef.current = null;
+      }
+      for (const url of trialResultUrlsRef.current) {
+        URL.revokeObjectURL(url);
       }
       if (preCleanedResultRef.current?.url) {
         URL.revokeObjectURL(preCleanedResultRef.current.url);
@@ -354,7 +493,7 @@ function StudioApp() {
                   </span>
                 </div>
 
-                {canChooseDownloadFolder && (
+                {canChooseDownloadFolder && studio.role && (
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-3 dark:border-emerald-900/70 dark:bg-emerald-950/20">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <FolderOpen size={17} className="shrink-0 text-emerald-700 dark:text-emerald-400" />
@@ -380,13 +519,48 @@ function StudioApp() {
                   </div>
                 )}
 
-                <FileDrop
-                  onFiles={(files) => {
-                    const nextFile = files[0];
-                    if (nextFile) void handleFile(nextFile);
-                  }}
-                  busy={isBusy}
-                />
+                {trialStorageError ? (
+                  <div
+                    role="alert"
+                    className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs leading-5 text-rose-700 dark:text-rose-300"
+                  >
+                    {trialStorageError}
+                  </div>
+                ) : trialLimitReached ? (
+                  <div
+                    role="status"
+                    className="rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.06] p-5 text-center"
+                  >
+                    <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                      Free trial complete
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-zinc-600 dark:text-zinc-400">
+                      Save your cleaned images below, then sign in or register to continue.
+                    </p>
+                  </div>
+                ) : (
+                  <FileDrop
+                    onFiles={(files) => {
+                      const nextFile = files[0];
+                      if (nextFile) void handleFile(nextFile);
+                    }}
+                    busy={isBusy || !studio.ready || (isGuestTrial && !trialStorageReady)}
+                    busyLabel={
+                      !studio.ready || (isGuestTrial && !trialStorageReady)
+                        ? 'Checking your free-trial access'
+                        : undefined
+                    }
+                    multiple={!isGuestTrial}
+                  />
+                )}
+                {isGuestTrial &&
+                  trialStorageReady &&
+                  !trialStorageError &&
+                  !trialLimitReached && (
+                    <p className="mt-3 text-center text-[11px] text-zinc-500">
+                      Free trial: {trialUsed} of {ANONYMOUS_TRIAL_LIMIT} images cleaned. Save is available now; sign in after 3 images to continue.
+                    </p>
+                  )}
               </div>
 
               <div className="mt-4 flex items-center gap-2 text-[11px] text-zinc-500 pt-3 border-t border-zinc-200/80 dark:border-zinc-800/60">
@@ -400,12 +574,58 @@ function StudioApp() {
               <ImageStage
                 file={file}
                 cleaned={cleaned}
-                downloadFolderName={downloadFolder?.name || null}
+                downloadFolderName={
+                  studio.role && !isCurrentTrialOutput
+                    ? downloadFolder?.name || null
+                    : null
+                }
                 onDownload={handleDownload}
                 downloadDisabled={renameInProgress}
+                downloadsEnabled={canDownloadCurrent}
+                copyEnabled={Boolean(studio.role)}
               />
             </div>
           </section>
+
+          {trialLimitReached && (
+            <section
+              data-testid="section-trial-complete"
+              className="mt-6 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.06] p-5 text-center sm:p-7"
+            >
+              <h2 className="font-display text-lg font-bold text-zinc-900 dark:text-zinc-100">
+                {trialStorageError
+                  ? 'Sign in to continue'
+                  : trialResults.length
+                  ? 'Your cleaned images are ready'
+                  : 'Your free trial is complete'}
+              </h2>
+              <p className="mx-auto mt-2 max-w-xl text-xs leading-5 text-zinc-600 dark:text-zinc-400">
+                {trialStorageError
+                  ? 'We could not verify the browser-based free-trial limit. Sign in or create an account to continue.'
+                  : trialResults.length
+                  ? 'You can save your cleaned images here. Sign in or create an account in a new tab to continue using the tool.'
+                  : 'Sign in or create an account to continue using the watermark tool.'}
+              </p>
+              <div className="mt-4 flex flex-wrap justify-center gap-3">
+                <Link
+                  href="/sign-in"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="focus-ring inline-flex h-10 items-center justify-center rounded-xl bg-emerald-700 px-5 text-sm font-semibold text-white transition hover:bg-emerald-800"
+                >
+                  Sign in
+                </Link>
+                <Link
+                  href="/sign-up"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="focus-ring inline-flex h-10 items-center justify-center rounded-xl border border-zinc-300 bg-white px-5 text-sm font-semibold text-zinc-800 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                >
+                  Register
+                </Link>
+              </div>
+            </section>
+          )}
 
           {/* Error Banner */}
           {error && (
@@ -627,7 +847,7 @@ function StudioApp() {
           )}
 
           {/* Clean Output Section */}
-          {cleaned && audit && (
+          {cleaned && audit && studio.role && !isCurrentTrialOutput && (
             <CleanResultCard
               cleaned={cleaned}
               downloadFolderName={downloadFolder?.name || null}
@@ -641,6 +861,50 @@ function StudioApp() {
               }
               onRenameStatus={setRenameInProgress}
             />
+          )}
+
+          {(studio.role || isGuestTrial) && trialResults.length > 0 && (
+            <section
+              data-testid="section-trial-downloads"
+              className="fade-up mt-6 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.04] p-5 sm:p-6"
+            >
+              <div className="mb-4">
+                <h2 className="font-display text-base font-bold text-zinc-900 dark:text-zinc-100">
+                  Your trial images
+                </h2>
+                <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                  {studio.role
+                    ? 'Download the cleaned images you processed before signing in.'
+                    : 'Save your cleaned images during the free trial. Sign in after three images to continue.'}
+                </p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {trialResults.map((result, index) => (
+                  <div
+                    key={`${result.name}-${index}`}
+                    className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-white/80 p-3 dark:border-zinc-800 dark:bg-zinc-950/60"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                        {result.name}
+                      </p>
+                      <p className="mt-1 text-[10px] text-zinc-500">
+                        {formatBytes(result.size)} · Cleaned
+                      </p>
+                    </div>
+                    <a
+                      data-testid="link-download-trial-image"
+                      href={result.url}
+                      download={result.name}
+                      className="focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white transition hover:bg-emerald-800"
+                    >
+                      <ArrowDownToLine size={14} />
+                      Save
+                    </a>
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
 
           {/* Education & Guides */}
@@ -663,10 +927,16 @@ function StudioApp() {
         workflow={workflow}
         file={file}
         cleaned={cleaned}
-        downloadFolderName={downloadFolder?.name || null}
+        downloadFolderName={
+          studio.role && !isCurrentTrialOutput
+            ? downloadFolder?.name || null
+            : null
+        }
         downloadStatus={downloadStatus}
         savingDownload={savingDownload}
         downloadDisabled={renameInProgress}
+        downloadsEnabled={canDownloadCurrent}
+        copyEnabled={Boolean(studio.role)}
         onDownload={handleDownload}
         foundCount={foundCount}
         onReset={reset}

@@ -23,7 +23,7 @@ export function RegisterForm({
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
-  const loginHref = next && next !== '/' ? `/login?next=${encodeURIComponent(next)}` : '/login';
+  const loginHref = next && next !== '/' ? `/sign-in?next=${encodeURIComponent(next)}` : '/sign-in';
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -69,9 +69,13 @@ export function RegisterForm({
             <p className="mt-4 font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-700">
               GPT Watermark Clear
             </p>
-            <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight">Create an account</h1>
+            <h1 className="mt-2 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+              Sign up to get started
+            </h1>
             <p className="mt-2 max-w-xs text-sm leading-6 text-zinc-500">
-              {enabled ? 'New accounts can use the studio tools.' : 'Registration is currently turned off.'}
+              {enabled
+                ? 'Create an account to clean images and use your available studio tools.'
+                : 'Registration is currently turned off.'}
             </p>
             {referralCode && (
               <p className="mt-3 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
@@ -159,7 +163,7 @@ export function RegisterForm({
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-sm font-semibold text-white shadow-[0_10px_24px_-12px_rgba(5,150,105,0.9)] transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-70"
               >
                 {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
-                {pending ? 'Creating account' : 'Create account'}
+                {pending ? 'Signing up' : 'Sign up'}
               </button>
             </form>
           ) : (

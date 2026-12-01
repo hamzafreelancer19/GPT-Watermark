@@ -37,7 +37,7 @@ export function ReferralsPage() {
 
   async function copyInviteLink() {
     if (!summary) return;
-    const url = `${window.location.origin}/register?ref=${encodeURIComponent(summary.referralCode)}`;
+    const url = `${window.location.origin}/sign-up?ref=${encodeURIComponent(summary.referralCode)}`;
     try {
       await navigator.clipboard.writeText(url);
       setNotice('Invite link copied. You and your friend receive credits after signup.');

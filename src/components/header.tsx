@@ -46,7 +46,11 @@ export function Header() {
   const isAdmin = studio.role === 'admin';
   const visibleLinks = isAdmin
     ? adminToolLinks
-    : links.filter((link) => link.tool === null || studio.tools[link.tool]);
+    : links.filter((link) =>
+        link.tool
+          ? (link.tool === 'watermark' || Boolean(studio.role)) && studio.tools[link.tool]
+          : Boolean(studio.role) || link.href === '/blog',
+      );
   const profileName = studio.displayName || studio.username || 'Profile';
   const profileInitial = profileName.trim().charAt(0).toUpperCase() || '?';
 
@@ -96,7 +100,7 @@ export function Header() {
       if (!response.ok) {
         throw new Error(`Logout failed with status ${response.status}`);
       }
-      window.location.assign('/login');
+      window.location.assign('/sign-in');
     } catch (error) {
       console.error('Logout request failed', error);
       setLoggingOut(false);
@@ -185,28 +189,70 @@ export function Header() {
           </div>
         </nav>
 
-        <button
-          type="button"
-          aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          aria-expanded={mobileMenuOpen}
-          onClick={() => setMobileMenuOpen((open) => !open)}
-          className="justify-self-end rounded-lg p-2 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-950 focus-ring dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 sm:hidden"
-        >
-          {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
+        <div className="flex items-center justify-self-end gap-1.5 sm:hidden">
+          {studio.ready && !studio.role && (
+            <>
+              <Link
+                href="/sign-in"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="focus-ring rounded-lg px-2 py-2 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                Sign in
+              </Link>
+              <Link
+                href="/sign-up"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="focus-ring rounded-lg bg-emerald-700 px-2.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800"
+              >
+                Sign up
+              </Link>
+            </>
+          )}
+          <button
+            type="button"
+            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileMenuOpen}
+            onClick={() => setMobileMenuOpen((open) => !open)}
+            className="rounded-lg p-2 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-950 focus-ring dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+          >
+            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
 
         <div className="hidden shrink-0 items-center gap-2.5 sm:flex">
-          {studio.ready && studio.role && (
+          {studio.ready && !studio.role && (
+            <>
+              <Link
+                href="/sign-in"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="focus-ring inline-flex h-9 items-center justify-center rounded-full border border-zinc-300 bg-white px-3.5 text-xs font-semibold text-zinc-700 transition hover:border-zinc-400 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                Sign in
+              </Link>
+              <Link
+                href="/sign-up"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="focus-ring inline-flex h-9 items-center justify-center rounded-full bg-emerald-700 px-3.5 text-xs font-semibold text-white transition hover:bg-emerald-800"
+              >
+                Sign up
+              </Link>
+            </>
+          )}
+          {studio.ready && studio.role && !isAdmin && (
             <span
               title={
-                isAdmin || studio.unlimitedCredits
+                studio.unlimitedCredits
                   ? 'Unlimited credits'
                   : 'Credits do not refill automatically. Watermark removal costs 5 credits per image.'
               }
               className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-emerald-800"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              {isAdmin || studio.unlimitedCredits ? (
+              {studio.unlimitedCredits ? (
                 <span>Unlimited</span>
               ) : (
                 <>
@@ -312,10 +358,12 @@ export function Header() {
                         {isAdmin ? 'Administrator' : 'GPT Watermark Clear member'}
                       </p>
                     </div>
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">
-                      <Sparkles className="h-3 w-3" />
-                      {isAdmin || studio.unlimitedCredits ? 'Unlimited' : studio.credits}
-                    </span>
+                    {!isAdmin && (
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">
+                        <Sparkles className="h-3 w-3" />
+                        {studio.unlimitedCredits ? 'Unlimited' : studio.credits}
+                      </span>
+                    )}
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-1.5 border-t border-zinc-200/80 pt-2.5 dark:border-zinc-800">
                     {isAdmin && (

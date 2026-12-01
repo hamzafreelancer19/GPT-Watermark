@@ -54,6 +54,8 @@ export function safeNext(value: string | null | undefined) {
   if (
     value.startsWith('/login') ||
     value.startsWith('/register') ||
+    value.startsWith('/sign-in') ||
+    value.startsWith('/sign-up') ||
     value === '/manifest.webmanifest' ||
     value === '/robots.txt' ||
     value === '/sitemap.xml'
