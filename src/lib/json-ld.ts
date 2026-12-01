@@ -6,7 +6,7 @@ export function getStructuredData() {
   const webAppSchema = {
     '@context': 'https://schema.org',
     '@type': 'WebApplication',
-    name: 'Lumina — ChatGPT Image Watermark Remover & C2PA Metadata Cleaner',
+    name: 'GPT Watermark Clear — ChatGPT Image Watermark & C2PA Metadata Cleaner',
     url: baseUrl,
     description:
       'Private, browser-based ChatGPT image watermark remover and C2PA metadata cleaner. Inspect and remove invisible C2PA Content Credentials manifests, DALL-E 3 AI provenance markers, and EXIF tags with zero server uploads.',
@@ -47,7 +47,7 @@ export function getStructuredData() {
   const websiteSchema = {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
-    name: 'Lumina',
+    name: 'GPT Watermark Clear',
     url: baseUrl,
   };
 

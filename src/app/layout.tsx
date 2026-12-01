@@ -36,10 +36,10 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  applicationName: 'Lumina',
+  applicationName: 'GPT Watermark Clear',
   title: {
-    default: 'ChatGPT Image Watermark Remover — Clean C2PA & AI Metadata',
-    template: '%s | Lumina',
+    default: 'GPT Watermark Clear — ChatGPT Image Metadata Cleaner',
+    template: '%s | GPT Watermark Clear',
   },
   description:
     'Free, private, browser-based ChatGPT image watermark remover. Remove invisible C2PA Content Credentials, DALL-E metadata, EXIF, and AI provenance tags locally with zero server uploads.',
@@ -60,9 +60,9 @@ export const metadata: Metadata = {
     'exif remover online',
     'ai image provenance checker',
   ],
-  authors: [{ name: 'Lumina Team' }],
-  creator: 'Lumina',
-  publisher: 'Lumina',
+  authors: [{ name: 'GPT Watermark Clear Team' }],
+  creator: 'GPT Watermark Clear',
+  publisher: 'GPT Watermark Clear',
   category: 'technology',
   alternates: {
     canonical: '/',
@@ -79,15 +79,15 @@ export const metadata: Metadata = {
     },
   },
   icons: {
-    icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
-    apple: [{ url: '/favicon.svg' }],
+    icon: [{ url: '/gpt-watermark-clear.svg', type: 'image/svg+xml' }],
+    apple: [{ url: '/gpt-watermark-clear.svg', type: 'image/svg+xml' }],
   },
   openGraph: {
     title: 'ChatGPT Image Watermark Remover — Clean C2PA & AI Metadata',
     description:
       'Free, private, browser-based ChatGPT image watermark remover. Remove invisible C2PA Content Credentials, DALL-E metadata, and EXIF tags locally with zero server uploads.',
     url: siteUrl,
-    siteName: 'Lumina',
+    siteName: 'GPT Watermark Clear',
     locale: 'en_US',
     type: 'website',
   },

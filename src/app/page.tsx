@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 
 import { auditFile, formatBytes, isSignalStatus } from '@/lib/audit';
-import { cleanImage, sanitizeImageRaster, type CleanedRasterResult } from '@/lib/cleaner';
+import { sanitizeImageRaster, type CleanedRasterResult } from '@/lib/cleaner';
 import { preloadC2pa } from '@/lib/c2pa';
 import type { Audit, CleanResult, Workflow } from '@/lib/types';
 
@@ -70,7 +70,6 @@ function StudioApp() {
   const auditCounterRef = useRef<number>(0);
   const cleanedUrlRef = useRef<string | null>(null);
   const preCleanedResultRef = useRef<CleanedRasterResult | null>(null);
-  const cleanPromiseRef = useRef<Promise<CleanedRasterResult | null> | null>(null);
 
   // Pre-warm WASM SDK immediately on mount
   useEffect(() => {
@@ -162,13 +161,11 @@ function StudioApp() {
       })
       .catch(() => null);
 
-    cleanPromiseRef.current = cleanPromise;
-
     try {
       const result = await auditFile(nextFile);
       if (auditCounterRef.current === currentAuditId) {
         setAudit(result);
-        setWorkflow('audited');
+        void handleClean(nextFile, result, currentAuditId, cleanPromise);
       }
     } catch (reason) {
       if (auditCounterRef.current === currentAuditId) {
@@ -180,13 +177,19 @@ function StudioApp() {
     }
   }, []);
 
-  const handleClean = async () => {
-    if (!file || !audit || workflow === 'cleaning') return;
+  const handleClean = async (
+    targetFile: File,
+    targetAudit: Audit,
+    auditId: number,
+    rasterPromise: Promise<CleanedRasterResult | null>,
+  ) => {
+    if (auditCounterRef.current !== auditId) return;
     setWorkflow('cleaning');
     setError('');
 
     try {
       const access = await fetch('/api/studio/access?tool=watermark');
+      if (auditCounterRef.current !== auditId) return;
       if (!access.ok) {
         const data = (await access.json().catch(() => null)) as { error?: string } | null;
         setError(data?.error || 'This tool is turned off.');
@@ -195,21 +198,24 @@ function StudioApp() {
         return;
       }
 
-      let raster = preCleanedResultRef.current;
-      if (!raster && cleanPromiseRef.current) {
-        raster = await cleanPromiseRef.current;
-      }
+      let raster = await rasterPromise;
+      if (auditCounterRef.current !== auditId) return;
       if (!raster) {
-        raster = await sanitizeImageRaster(file);
+        raster = await sanitizeImageRaster(targetFile);
+        if (auditCounterRef.current !== auditId) {
+          URL.revokeObjectURL(raster.url);
+          return;
+        }
       }
 
-      const removed = audit.groups.filter((group) => isSignalStatus(group.status)).length;
+      const removed = targetAudit.groups.filter((group) => isSignalStatus(group.status)).length;
       const result: CleanResult = {
         ...raster,
         removed,
       };
 
       const charge = await fetch('/api/credits/spend', { method: 'POST' });
+      if (auditCounterRef.current !== auditId) return;
       if (!charge.ok) {
         const data = (await charge.json().catch(() => null)) as { error?: string; credits?: number } | null;
         if (charge.status === 402) {
@@ -219,6 +225,7 @@ function StudioApp() {
         throw new Error(data?.error || 'Could not use credits for this image.');
       }
       const creditUsage = (await charge.json()) as { credits?: number; unlimited?: boolean };
+      if (auditCounterRef.current !== auditId) return;
 
       if (cleanedUrlRef.current && cleanedUrlRef.current !== raster.url) {
         URL.revokeObjectURL(cleanedUrlRef.current);
@@ -232,6 +239,7 @@ function StudioApp() {
         setUpgradeRequired(true);
       }
     } catch (reason) {
+      if (auditCounterRef.current !== auditId) return;
       setError(
         reason instanceof Error
           ? reason.message
@@ -253,7 +261,6 @@ function StudioApp() {
       URL.revokeObjectURL(preCleanedResultRef.current.url);
       preCleanedResultRef.current = null;
     }
-    cleanPromiseRef.current = null;
     setFile(null);
     setAudit(null);
     setCleaned(null);
@@ -395,8 +402,6 @@ function StudioApp() {
                 cleaned={cleaned}
                 downloadFolderName={downloadFolder?.name || null}
                 onDownload={handleDownload}
-                onClean={handleClean}
-                isBusy={isBusy}
                 downloadDisabled={renameInProgress}
               />
             </div>
@@ -413,7 +418,7 @@ function StudioApp() {
                 size={16}
               />
               <div className="flex-1">
-                <p className="font-semibold text-rose-700 dark:text-rose-200">Audit inspection failed</p>
+                <p className="font-semibold text-rose-700 dark:text-rose-200">Could not process image</p>
                 <p className="mt-0.5 text-rose-600/80 dark:text-rose-300/80">{error}</p>
               </div>
               <button
@@ -443,6 +448,31 @@ function StudioApp() {
                   </p>
                   <p className="text-[11px] text-zinc-500">
                     Scanning for OpenAI DALL·E provenance headers, EXIF structures, and cryptographic seals
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                <div className="scan-line h-full w-1/3 rounded-full bg-emerald-500" />
+              </div>
+            </div>
+          )}
+
+          {workflow === 'cleaning' && (
+            <div
+              data-testid="status-cleaning"
+              role="status"
+              className="mt-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-5 shadow-sm dark:border-emerald-500/20 dark:bg-emerald-500/[0.03]"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                  <ScanSearch size={18} className="scan-line" />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    Removing watermark automatically...
+                  </p>
+                  <p className="text-[11px] text-zinc-500">
+                    Creating a clean copy locally. Your original image stays unchanged.
                   </p>
                 </div>
               </div>
@@ -551,7 +581,7 @@ function StudioApp() {
                   </p>
                 </div>
 
-                {/* Right: Signals & Clean Action */}
+                {/* Right: Signals */}
                 <div className="lg:col-span-7 rounded-2xl border border-zinc-200/80 bg-white/90 dark:border-zinc-800/80 dark:bg-zinc-950/70 p-5 sm:p-6 flex flex-col justify-between shadow-sm dark:shadow-none transition-colors duration-150">
                   <div>
                     <div className="flex items-center justify-between border-b border-zinc-200/80 dark:border-zinc-800/60 pb-3.5 mb-3.5">
@@ -591,37 +621,6 @@ function StudioApp() {
                     </div>
                   </div>
 
-                  {/* Clean Copy Callout & Action */}
-                  <div className="mt-6 flex flex-col gap-3.5 rounded-xl border border-zinc-200 bg-zinc-50/90 dark:border-zinc-800 dark:bg-zinc-900/60 p-4 sm:flex-row sm:items-center sm:justify-between shadow-2xs">
-                    <div>
-                      <p className="font-display text-xs font-bold text-zinc-900 dark:text-zinc-100 tracking-tight">
-                        Remove ChatGPT Metadata & Watermarks
-                      </p>
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                        Re-encodes canvas pixels locally. All C2PA manifests and metadata are stripped.
-                        {studio.role === 'admin'
-                          ? ' Unlimited watermark removals for admins.'
-                          : ` ${WATERMARK_CREDIT_COST} credits per image.`}
-                      </p>
-                    </div>
-                    <button
-                      data-testid="button-clean-image"
-                      disabled={isBusy}
-                      onClick={handleClean}
-                      className="focus-ring inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-zinc-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white transition disabled:opacity-50 shadow-sm"
-                    >
-                      {workflow === 'cleaning' ? (
-                        <ScanSearch size={14} className="scan-line" />
-                      ) : (
-                        <Sparkles size={14} />
-                      )}
-                      {workflow === 'cleaning'
-                        ? 'Removing Watermark...'
-                        : studio.role === 'admin'
-                          ? 'Remove Watermark'
-                          : `Remove Watermark · ${WATERMARK_CREDIT_COST} credits`}
-                    </button>
-                  </div>
                 </div>
               </div>
             </section>
@@ -670,7 +669,6 @@ function StudioApp() {
         downloadDisabled={renameInProgress}
         onDownload={handleDownload}
         foundCount={foundCount}
-        onClean={handleClean}
         onReset={reset}
       />
 

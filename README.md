@@ -1,4 +1,4 @@
-# Lumina Studio
+# GPT Watermark Clear
 
 Private studio for Etsy product work: remove AI watermarks in the browser, generate mockups, write listing SEO, and pull a main keyword from a product thumbnail.
 

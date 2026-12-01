@@ -53,7 +53,7 @@ export function LoginForm({ next }: { next: string }) {
           <div className="mb-8 flex flex-col items-center text-center">
             <Mark size={52} />
             <p className="mt-4 font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-700">
-              Lumina Studio
+              GPT Watermark Clear
             </p>
             <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight">Welcome back</h1>
             <p className="mt-2 max-w-xs text-sm leading-6 text-zinc-500">

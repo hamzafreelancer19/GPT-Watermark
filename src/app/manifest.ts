@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Lumina — Image Provenance & Metadata Studio',
-    short_name: 'Lumina',
+    name: 'GPT Watermark Clear — AI Image Tools',
+    short_name: 'GPT Clear',
     description:
       'Inspect image metadata, EXIF, IPTC, XMP, and verified C2PA Content Credentials locally in your browser. Generate clean derivative copies without ordinary metadata.',
     start_url: '/',
@@ -12,7 +12,7 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: '#09090b',
     icons: [
       {
-        src: '/favicon.svg',
+        src: '/gpt-watermark-clear.svg',
         sizes: 'any',
         type: 'image/svg+xml',
       },

@@ -325,7 +325,7 @@ export async function readPaymentProof(name: string) {
 
 function defaultSettings(): Settings {
   return {
-    studioName: 'Lumina Studio',
+    studioName: 'GPT Watermark Clear',
     watermarkEnabled: true,
     mockupsEnabled: true,
     seoEnabled: true,
@@ -378,6 +378,14 @@ function normalize(value: Store): Store {
         typeof user.referralRewardedAt === 'number' ? user.referralRewardedAt : null,
     };
   });
+  const settings = { ...defaultSettings(), ...(value.settings || {}) };
+  if (
+    settings.studioName === 'Lumina Studio' ||
+    settings.studioName === 'GPT Mark Remover' ||
+    settings.studioName === 'GPT Mark'
+  ) {
+    settings.studioName = 'GPT Watermark Clear';
+  }
   return {
     users,
     activity: Array.isArray(value.activity) ? value.activity : [],
@@ -399,7 +407,7 @@ function normalize(value: Store): Store {
               : 0,
         }))
       : DEFAULT_CREDIT_PLANS.map((plan) => ({ ...plan })),
-    settings: { ...defaultSettings(), ...(value.settings || {}) },
+    settings,
     revision: typeof value.revision === 'number' ? value.revision : 0,
     deletedUsers: Array.isArray(value.deletedUsers) ? value.deletedUsers.map((name) => name.toLowerCase()) : [],
   };

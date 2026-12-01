@@ -20,7 +20,7 @@ export default function BlogPage() {
           <section className="mx-auto max-w-2xl text-center">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:border-emerald-900/70 dark:bg-emerald-950/30 dark:text-emerald-400">
               <ShieldCheck size={13} />
-              Lumina Journal
+              GPT Watermark Clear Journal
             </span>
             <h1 className="mt-5 font-display text-3xl font-extrabold tracking-tight text-zinc-950 sm:text-5xl dark:text-zinc-50">
               Guides for cleaner, safer images
@@ -74,7 +74,7 @@ export default function BlogPage() {
           </section>
         </main>
       </div>
-      <Footer label="Lumina Blog" note="Clear guidance for private image workflows." />
+      <Footer label="GPT Watermark Clear Blog" note="Clear guidance for private image workflows." />
     </div>
   );
 }

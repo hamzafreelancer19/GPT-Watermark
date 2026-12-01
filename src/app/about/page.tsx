@@ -5,9 +5,9 @@ import { Footer } from '@/components/footer';
 import { Header } from '@/components/header';
 
 export const metadata: Metadata = {
-  title: 'About Lumina',
+  title: 'About GPT Watermark Clear',
   description:
-    'Learn about Lumina, a private browser-based image provenance and metadata cleaning studio.',
+    'Learn about GPT Watermark Clear, a private browser-based image provenance and metadata cleaning studio.',
 };
 
 export default function AboutPage() {
@@ -19,13 +19,13 @@ export default function AboutPage() {
           <section className="mx-auto max-w-3xl text-center">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:border-emerald-900/70 dark:bg-emerald-950/30 dark:text-emerald-400">
               <ShieldCheck size={13} />
-              About Lumina
+              About GPT Watermark Clear
             </span>
             <h1 className="mt-5 font-display text-3xl font-extrabold tracking-tight text-zinc-950 sm:text-5xl dark:text-zinc-50">
               Cleaner images. Clearer provenance.
             </h1>
             <p className="mx-auto mt-5 max-w-2xl text-sm leading-7 text-zinc-600 dark:text-zinc-400">
-              Lumina is a private image studio for inspecting AI provenance, removing supported metadata, cleaning raster copies, and preparing marketplace-ready product images.
+              GPT Watermark Clear is a private image studio for inspecting AI provenance, removing supported metadata, cleaning raster copies, and preparing marketplace-ready product images.
             </p>
           </section>
 
@@ -36,7 +36,7 @@ export default function AboutPage() {
                 Privacy comes first
               </h2>
               <p className="mt-2 text-sm leading-7 text-zinc-600 dark:text-zinc-400">
-                Supported image processing happens locally in your browser. Original files are not required to be uploaded to a Lumina server.
+                Supported image processing happens locally in your browser. Original files are not required to be uploaded to a GPT Watermark Clear server.
               </p>
             </div>
             <div className="rounded-2xl border border-zinc-200/80 bg-white/90 p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/70">
@@ -54,7 +54,7 @@ export default function AboutPage() {
                 Practical outputs
               </h2>
               <p className="mt-2 text-sm leading-7 text-zinc-600 dark:text-zinc-400">
-                Lumina is designed for polished mockups, product photography, and repeatable marketplace exports.
+                GPT Watermark Clear is designed for polished mockups, product photography, and repeatable marketplace exports.
               </p>
             </div>
             <div className="rounded-2xl border border-zinc-200/80 bg-white/90 p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/70">
@@ -73,7 +73,7 @@ export default function AboutPage() {
               href="/"
               className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
             >
-              Open Lumina
+              Open GPT Watermark Clear
               <ArrowRight size={14} />
             </Link>
             <Link
@@ -85,7 +85,7 @@ export default function AboutPage() {
           </div>
         </main>
       </div>
-      <Footer label="About Lumina" note="Private tools for cleaner, safer image workflows." />
+      <Footer label="About GPT Watermark Clear" note="Private tools for cleaner, safer image workflows." />
     </div>
   );
 }

@@ -88,19 +88,19 @@ export default async function BlogArticlePage({ params }: PageProps) {
                 Want to inspect or clean an image?
               </p>
               <p className="mt-1 text-xs leading-6 text-zinc-600 dark:text-zinc-400">
-                Lumina processes supported images locally in your browser without uploading your source file.
+                GPT Watermark Clear processes supported images locally in your browser without uploading your source file.
               </p>
               <Link
                 href="/"
                 className="mt-4 inline-flex rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-700"
               >
-                Open Lumina
+                Open GPT Watermark Clear
               </Link>
             </div>
           </article>
         </main>
       </div>
-      <Footer label="Lumina Blog" note="Clear guidance for private image workflows." />
+      <Footer label="GPT Watermark Clear Blog" note="Clear guidance for private image workflows." />
     </div>
   );
 }

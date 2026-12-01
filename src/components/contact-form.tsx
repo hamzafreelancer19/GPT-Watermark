@@ -12,7 +12,7 @@ export function ContactForm() {
     const form = new FormData(event.currentTarget);
     const name = String(form.get('name') || '').trim();
     const email = String(form.get('email') || '').trim();
-    const subject = String(form.get('subject') || 'Lumina inquiry').trim();
+    const subject = String(form.get('subject') || 'GPT Watermark Clear inquiry').trim();
     const message = String(form.get('message') || '').trim();
     try {
       const response = await fetch('/api/contact', {

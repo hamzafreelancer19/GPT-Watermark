@@ -66,7 +66,7 @@ export default async function Image() {
               display: 'flex',
             }}
           />
-          Lumina · AI Provenance Studio
+          GPT Watermark Clear · AI Image Tools
         </div>
 
         {/* Headline */}

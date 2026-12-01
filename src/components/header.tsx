@@ -26,6 +26,13 @@ const links = [
   { href: '/blog', label: 'Blog', tool: null },
 ];
 
+const adminToolLinks = [
+  { href: '/', label: 'Watermark', tool: 'watermark' as const },
+  { href: '/create', label: 'Mockups', tool: 'mockups' as const },
+  { href: '/seo', label: 'Listing SEO', tool: 'seo' as const },
+  { href: '/keywords', label: 'Keywords', tool: 'keywords' as const },
+];
+
 export function Header() {
   const pathname = usePathname();
   const router = useRouter();
@@ -38,7 +45,7 @@ export function Header() {
   const [loggingOut, setLoggingOut] = useState(false);
   const isAdmin = studio.role === 'admin';
   const visibleLinks = isAdmin
-    ? []
+    ? adminToolLinks
     : links.filter((link) => link.tool === null || studio.tools[link.tool]);
   const profileName = studio.displayName || studio.username || 'Profile';
   const profileInitial = profileName.trim().charAt(0).toUpperCase() || '?';
@@ -101,7 +108,7 @@ export function Header() {
       <div className="relative mx-auto grid h-[64px] max-w-6xl grid-cols-[auto_1fr_auto] items-center gap-3 px-4 sm:gap-5 sm:px-6">
         <Link
           href="/"
-          aria-label="Lumina Studio home"
+          aria-label="GPT Watermark Clear home"
           className="group flex shrink-0 items-center gap-2 rounded-lg focus-ring"
         >
           <span className="flex h-8 w-8 items-center justify-center">
@@ -109,12 +116,12 @@ export function Header() {
           </span>
           <div className="hidden items-baseline gap-2 sm:flex">
             <span className="font-display text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-              Lumina
+              GPT Watermark Clear
             </span>
           </div>
         </Link>
 
-        {!isAdmin && <nav
+        <nav
           className={`mx-auto hidden h-full min-w-0 items-center justify-center gap-1 overflow-visible sm:flex sm:gap-5 ${visibleLinks.length === 0 ? 'sm:hidden' : ''}`}
           aria-label="Tools"
         >
@@ -162,7 +169,7 @@ export function Header() {
                   className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-zinc-600 transition hover:bg-zinc-50 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
                 >
                   <Info size={14} />
-                  About Lumina
+                  About GPT Watermark Clear
                 </Link>
                 <Link
                   href="/contact"
@@ -176,7 +183,7 @@ export function Header() {
               </div>
             )}
           </div>
-        </nav>}
+        </nav>
 
         <button
           type="button"
@@ -302,7 +309,7 @@ export function Header() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold text-zinc-900 dark:text-zinc-100">{profileName}</p>
                       <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                        {isAdmin ? 'Administrator' : 'Lumina member'}
+                        {isAdmin ? 'Administrator' : 'GPT Watermark Clear member'}
                       </p>
                     </div>
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">
@@ -349,7 +356,7 @@ export function Header() {
                   </div>
                 </div>
               )}
-              {!isAdmin && <div className="border-t border-zinc-100 pt-2 dark:border-zinc-800">
+              <div className="border-t border-zinc-100 pt-2 dark:border-zinc-800">
                 <p className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400">
                   Workspace
                 </p>
@@ -373,7 +380,7 @@ export function Header() {
                     );
                   })}
                 </div>
-              </div>}
+              </div>
               {!isAdmin && <div className="border-t border-zinc-100 pt-2 dark:border-zinc-800">
                 <p className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400">
                   More
@@ -388,7 +395,7 @@ export function Header() {
                         : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900 dark:hover:text-zinc-100'
                     }`}
                   >
-                    About Lumina
+                    About GPT Watermark Clear
                   </Link>
                   <Link
                     href="/contact"

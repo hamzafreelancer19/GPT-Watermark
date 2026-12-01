@@ -5,6 +5,7 @@ import { SESSION_COOKIE, readSession, safeNext } from '@/lib/auth';
 const PUBLIC_FILES = new Set([
   '/favicon.ico',
   '/favicon.svg',
+  '/gpt-watermark-clear.svg',
   '/robots.txt',
   '/sitemap.xml',
   '/manifest.webmanifest',

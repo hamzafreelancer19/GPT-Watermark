@@ -16,13 +16,14 @@ import {
   Settings,
   Shield,
   Sparkles,
+  Wrench,
   UserPlus,
   Users,
   XCircle,
 } from 'lucide-react';
 
 type Role = 'admin' | 'member';
-type Section = 'overview' | 'users' | 'plans' | 'payments' | 'contacts' | 'activity' | 'settings';
+type Section = 'overview' | 'users' | 'tools' | 'plans' | 'payments' | 'contacts' | 'activity' | 'settings';
 type CreditPlan = {
   id: string;
   name: string;
@@ -164,6 +165,7 @@ type Overview = {
 const nav: { id: Section; label: string; icon: typeof LayoutDashboard; hint: string }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, hint: 'Studio pulse' },
   { id: 'users', label: 'Users', icon: Users, hint: 'Access & tools' },
+  { id: 'tools', label: 'Tools', icon: Wrench, hint: 'Manage studio tools' },
   { id: 'plans', label: 'Plans', icon: Layers3, hint: 'Credit packages' },
   { id: 'payments', label: 'Payments', icon: CreditCard, hint: 'Review purchases' },
   { id: 'contacts', label: 'Contact', icon: Mail, hint: 'View messages' },
@@ -313,7 +315,7 @@ export function AdminPanel() {
             </p>
             <h1 className="mt-1 font-display text-xl font-extrabold tracking-tight">Admin</h1>
             <p className="mt-1 text-xs text-zinc-300">
-              {data?.settings.studioName || 'Lumina Studio'}
+              {data?.settings.studioName || 'GPT Watermark Clear'}
             </p>
           </div>
           <nav className="mt-2 flex gap-1 overflow-x-auto p-1 lg:flex-col" aria-label="Admin">
@@ -388,6 +390,13 @@ export function AdminPanel() {
           <OverviewSection data={data} />
         ) : section === 'users' ? (
           <UsersSection data={data} onChange={refresh} onNotice={setNotice} onError={setError} />
+        ) : section === 'tools' ? (
+          <ToolsSection
+            settings={data.settings}
+            onChange={refresh}
+            onNotice={setNotice}
+            onError={setError}
+          />
         ) : section === 'payments' ? (
           <PaymentRequestsSection
             requests={data.paymentRequests}
@@ -483,6 +492,113 @@ function OverviewSection({ data }: { data: Overview }) {
       </div>
 
       <ActivitySection activity={data.activity.slice(0, 8)} compact />
+    </section>
+  );
+}
+
+function ToolsSection({
+  settings,
+  onChange,
+  onNotice,
+  onError,
+}: {
+  settings: StudioSettings;
+  onChange: () => Promise<void>;
+  onNotice: (value: string) => void;
+  onError: (value: string) => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const tools: {
+    key: 'watermarkEnabled' | 'mockupsEnabled' | 'seoEnabled' | 'keywordsEnabled';
+    label: string;
+    description: string;
+    icon: typeof Sparkles;
+  }[] = [
+    {
+      key: 'watermarkEnabled',
+      label: 'Watermark',
+      description: 'Inspect images and remove hidden provenance metadata.',
+      icon: Sparkles,
+    },
+    {
+      key: 'mockupsEnabled',
+      label: 'Mockups',
+      description: 'Generate product images and lifestyle mockups.',
+      icon: Layers3,
+    },
+    {
+      key: 'seoEnabled',
+      label: 'Listing SEO',
+      description: 'Create optimized titles, descriptions, and tags.',
+      icon: ScrollText,
+    },
+    {
+      key: 'keywordsEnabled',
+      label: 'Keywords',
+      description: 'Find keyword ideas from product images.',
+      icon: KeyRound,
+    },
+  ];
+
+  async function saveTool(key: (typeof tools)[number]['key'], enabled: boolean) {
+    setPending(true);
+    onError('');
+    try {
+      const response = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [key]: enabled }),
+      });
+      if (!response.ok) throw new Error(await readError(response));
+      onNotice('Tool availability saved.');
+      await onChange();
+    } catch (reason) {
+      onError(reason instanceof Error ? reason.message : 'Could not update tool availability.');
+      await onChange();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <section className="space-y-4">
+      <p className="text-sm text-zinc-500">
+        Choose which tools members can access. Admins can always use every tool.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {tools.map((tool) => {
+          const Icon = tool.icon;
+          const enabled = settings[tool.key];
+          return (
+            <Panel key={tool.key} className="flex items-start justify-between gap-4 p-4 sm:p-5">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="rounded-xl border border-emerald-100 bg-emerald-50 p-2 text-emerald-700">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span>
+                  <span className="block text-sm font-semibold text-zinc-900">{tool.label}</span>
+                  <span className="mt-1 block text-sm text-zinc-500">{tool.description}</span>
+                  <span
+                    className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      enabled
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : 'bg-zinc-100 text-zinc-500'
+                    }`}
+                  >
+                    {enabled ? 'Available to members' : 'Hidden from members'}
+                  </span>
+                </span>
+              </div>
+              <Toggle
+                label={`${tool.label} availability`}
+                checked={enabled}
+                disabled={pending}
+                onChange={(next) => void saveTool(tool.key, next)}
+              />
+            </Panel>
+          );
+        })}
+      </div>
     </section>
   );
 }
@@ -1448,33 +1564,6 @@ function SettingsSection({
     }
   }
 
-  const pages: {
-    key: 'watermarkEnabled' | 'mockupsEnabled' | 'seoEnabled' | 'keywordsEnabled';
-    label: string;
-    note: string;
-  }[] = [
-    {
-      key: 'watermarkEnabled',
-      label: 'Watermark',
-      note: 'Shown in the member menu. Untick to hide it immediately.',
-    },
-    {
-      key: 'mockupsEnabled',
-      label: 'Mockups',
-      note: 'Shown in the member menu. Untick to hide it immediately.',
-    },
-    {
-      key: 'seoEnabled',
-      label: 'SEO',
-      note: 'Shown in the member menu. Untick to hide it immediately.',
-    },
-    {
-      key: 'keywordsEnabled',
-      label: 'Keywords',
-      note: 'Shown in the member menu. Untick to hide it immediately.',
-    },
-  ];
-
   async function saveFlag(patch: Partial<StudioSettings>) {
     setDraft((current) => ({ ...current, ...patch }));
     setPending(true);
@@ -1518,7 +1607,7 @@ function SettingsSection({
   return (
     <div className="space-y-4">
       <p className="text-sm text-zinc-500">
-        Untick a page to hide it from members right away. Admins can still open every page.
+        Configure studio-wide settings, integrations, and registration.
       </p>
 
       <Panel className="overflow-hidden">
@@ -1774,22 +1863,6 @@ function SettingsSection({
             onChange={(next) => void saveFlag({ maintenanceMode: next })}
           />
         </div>
-        {pages.map((page) => (
-          <div
-            key={page.key}
-            className="flex items-start justify-between gap-4 rounded-xl border border-zinc-100 px-3.5 py-3"
-          >
-            <span>
-              <span className="block text-sm font-semibold text-zinc-900">{page.label}</span>
-              <span className="block text-sm text-zinc-500">{page.note}</span>
-            </span>
-            <Toggle
-              label={page.label}
-              checked={draft[page.key]}
-              onChange={(next) => void saveFlag({ [page.key]: next })}
-            />
-          </div>
-        ))}
         <div className="flex items-start justify-between gap-4 rounded-xl border border-zinc-100 px-3.5 py-3">
           <span>
             <span className="block text-sm font-semibold text-zinc-900">Registration</span>

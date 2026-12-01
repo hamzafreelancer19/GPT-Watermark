@@ -14,7 +14,6 @@ import {
   RotateCcw,
   ShieldCheck,
   Sliders,
-  Sparkles,
   Split,
   X,
   Zap,
@@ -26,8 +25,6 @@ interface ImageStageProps {
   cleaned: CleanResult | null;
   downloadFolderName?: string | null;
   onDownload?: () => void;
-  onClean?: () => void;
-  isBusy?: boolean;
   downloadDisabled?: boolean;
 }
 
@@ -38,8 +35,6 @@ export function ImageStage({
   cleaned,
   downloadFolderName,
   onDownload,
-  onClean,
-  isBusy,
   downloadDisabled = false,
 }: ImageStageProps) {
   const [sourceUrl, setSourceUrl] = useState('');
@@ -211,13 +206,13 @@ export function ImageStage({
                       onClick={(event) => {
                         if (downloadDisabled) event.preventDefault();
                       }}
-                      title={`Download ${cleaned.name}`}
+                      title={`Save ${cleaned.name}`}
                       className={`focus-ring inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white transition shadow-2xs ${
                         downloadDisabled ? 'cursor-not-allowed opacity-60' : 'hover:bg-emerald-700'
                       }`}
                     >
                       <ArrowDownToLine size={13} />
-                      <span>{downloadDisabled ? 'Naming…' : 'Download'}</span>
+                      <span>{downloadDisabled ? 'Naming…' : 'Save'}</span>
                     </a>
                   )}
 
@@ -233,17 +228,6 @@ export function ImageStage({
                     )}
                   </button>
                 </>
-              )}
-
-              {!cleaned && onClean && (
-                <button
-                  disabled={isBusy}
-                  onClick={onClean}
-                  className="focus-ring inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1 text-xs font-bold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white transition shadow-2xs"
-                >
-                  <Sparkles size={12} className="text-emerald-400 dark:text-emerald-600" />
-                  <span>Remove Watermark</span>
-                </button>
               )}
 
               <button
@@ -464,7 +448,7 @@ export function ImageStage({
                       }`}
                     >
                       <ArrowDownToLine size={14} />
-                      <span>{downloadDisabled ? 'Naming…' : 'Download Clean Copy'}</span>
+                      <span>{downloadDisabled ? 'Naming…' : 'Save'}</span>
                     </a>
                   ))}
                 <button

@@ -40,7 +40,7 @@ export const blogPosts: BlogPost[] = [
       {
         heading: 'Keep the source, distribute the clean copy',
         paragraphs: [
-          'For a safe workflow, keep a private archival original and publish a re-encoded clean derivative. Lumina performs this process in your browser, so the source image does not need to leave your device.',
+          'For a safe workflow, keep a private archival original and publish a re-encoded clean derivative. GPT Watermark Clear performs this process in your browser, so the source image does not need to leave your device.',
         ],
       },
     ],

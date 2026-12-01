@@ -18,19 +18,7 @@ export function Mark({ size = 32, className = '' }: MarkProps) {
         className="w-full h-full"
         aria-hidden="true"
       >
-        <defs>
-          <linearGradient id="luminaBg" x1="2" y1="1" x2="30" y2="31" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#6ee7b7" />
-            <stop offset="46%" stopColor="#10b981" />
-            <stop offset="100%" stopColor="#047857" />
-          </linearGradient>
-          <linearGradient id="luminaGlass" x1="10" y1="8" x2="22" y2="24" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="100%" stopColor="#d1fae5" />
-          </linearGradient>
-        </defs>
-
-        <rect width="32" height="32" rx="9" fill="url(#luminaBg)" />
+        <rect width="32" height="32" rx="9" fill="#059669" />
         <rect
           x="0.75"
           y="0.75"
@@ -41,28 +29,17 @@ export function Mark({ size = 32, className = '' }: MarkProps) {
           strokeOpacity="0.32"
           strokeWidth="1.5"
         />
-
-        <circle cx="16" cy="16" r="8.1" stroke="url(#luminaGlass)" strokeWidth="1.6" />
         <path
-          d="M16 8.7L20.15 13.05L16 16L11.85 13.05L16 8.7Z"
+          d="M16 5.25L24 8.2v6.1c0 5.15-3.25 9.72-8 11.45-4.75-1.73-8-6.3-8-11.45V8.2l8-2.95Z"
           fill="#ffffff"
         />
         <path
-          d="M23.3 16L18.95 20.15L16 16L18.95 11.85L23.3 16Z"
-          fill="#ffffff"
-          fillOpacity="0.92"
+          d="m11.8 15.8 2.8 2.8 5.7-6.1"
+          stroke="#047857"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         />
-        <path
-          d="M16 23.3L11.85 18.95L16 16L20.15 18.95L16 23.3Z"
-          fill="#ecfdf5"
-          fillOpacity="0.88"
-        />
-        <path
-          d="M8.7 16L13.05 11.85L16 16L13.05 20.15L8.7 16Z"
-          fill="#ffffff"
-          fillOpacity="0.78"
-        />
-        <circle cx="16" cy="16" r="2.05" fill="#064e3b" />
       </svg>
     </div>
   );

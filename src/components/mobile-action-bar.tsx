@@ -9,7 +9,6 @@ import {
   RotateCcw,
   ScanSearch,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import { formatBytes } from '@/lib/audit';
 import type { CleanResult, Workflow } from '@/lib/types';
@@ -23,7 +22,6 @@ interface MobileActionBarProps {
   downloadStatus: { kind: 'success' | 'error'; message: string } | null;
   savingDownload: boolean;
   downloadDisabled?: boolean;
-  onClean: () => void;
   onReset: () => void;
   onDownload: () => void;
 }
@@ -37,7 +35,6 @@ export function MobileActionBar({
   downloadStatus,
   savingDownload,
   downloadDisabled = false,
-  onClean,
   onReset,
   onDownload,
 }: MobileActionBarProps) {
@@ -103,13 +100,13 @@ export function MobileActionBar({
                 </p>
               </div>
             </div>
-          ) : workflow === 'auditing' ? (
+          ) : workflow === 'auditing' || workflow === 'cleaning' ? (
             <div className="flex items-center gap-2 min-w-0">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400">
                 <ScanSearch size={14} className="animate-spin" />
               </span>
               <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300 truncate">
-                Inspecting image...
+                {workflow === 'cleaning' ? 'Removing watermark...' : 'Inspecting image...'}
               </p>
             </div>
           ) : (
@@ -190,7 +187,7 @@ export function MobileActionBar({
                   }`}
                 >
                   <ArrowDownToLine size={14} />
-                  <span>{downloadDisabled ? 'Naming…' : 'Download'}</span>
+                  <span>{downloadDisabled ? 'Naming…' : 'Save'}</span>
                 </a>
               )}
 
@@ -203,22 +200,12 @@ export function MobileActionBar({
                 <RotateCcw size={13} />
               </button>
             </>
-          ) : workflow === 'auditing' ? (
+          ) : workflow === 'auditing' || workflow === 'cleaning' ? (
             <div className="h-9 px-3.5 flex items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 text-xs font-medium text-zinc-500">
-              Scanning...
+              {workflow === 'cleaning' ? 'Removing...' : 'Scanning...'}
             </div>
           ) : (
             <>
-              <button
-                data-testid="button-mobile-clean"
-                type="button"
-                onClick={onClean}
-                className="focus-ring inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-bold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white active:scale-95 transition shadow-sm"
-              >
-                <Sparkles size={13} className="text-emerald-400 dark:text-emerald-600" />
-                <span>Remove Watermark</span>
-              </button>
-
               <button
                 type="button"
                 onClick={onReset}

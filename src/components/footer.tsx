@@ -14,10 +14,10 @@ export function Footer({
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <div className="grid gap-8 sm:grid-cols-[1fr_auto] sm:items-start">
         <div className="max-w-sm">
-          <Link href="/" aria-label="Lumina home" className="inline-flex items-center gap-2.5 rounded-lg focus-ring">
+          <Link href="/" aria-label="GPT Watermark Clear home" className="inline-flex items-center gap-2.5 rounded-lg focus-ring">
             <Mark size={30} />
             <span className="font-display text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-              Lumina
+              GPT Watermark Clear
             </span>
           </Link>
           <p className="mt-3 text-sm leading-6 text-zinc-500 dark:text-zinc-400">{label}</p>
@@ -59,7 +59,7 @@ export function Footer({
         </div>
 
       <div className="mt-8 flex flex-col gap-2 border-t border-zinc-200/80 pt-4 text-[11px] text-zinc-400 dark:border-zinc-800/80 dark:text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
-        <p>© {new Date().getFullYear()} Lumina. Built for private workflows.</p>
+        <p>© {new Date().getFullYear()} GPT Watermark Clear. Built for private workflows.</p>
         <p className="inline-flex items-center gap-1.5">
           <LockKeyhole className="h-3 w-3" />
           {note}
