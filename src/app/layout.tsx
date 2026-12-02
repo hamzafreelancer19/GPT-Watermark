@@ -25,7 +25,7 @@ const jetbrainsMono = JetBrains_Mono({
   display: 'swap',
 });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://traceclear.app';
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://gpt-watermark.vercel.app';
 
 export const viewport: Viewport = {
   width: 'device-width',

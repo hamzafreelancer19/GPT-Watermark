@@ -1,7 +1,7 @@
 import { FAQ_DATA } from '@/lib/faq-data';
 
 export function getStructuredData() {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://traceclear.app';
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://gpt-watermark.vercel.app';
 
   const webAppSchema = {
     '@context': 'https://schema.org',
