@@ -98,7 +98,7 @@ export const metadata: Metadata = {
       'Inspect and remove invisible ChatGPT C2PA watermarks, DALL-E metadata, and EXIF tags locally in your browser. 100% private, zero server uploads.',
   },
   verification: {
-    google: '461kbpFQJ8S9Cl5NYEjK0GM0nnBDZjagXt4tLxNTmSI',
+    google: 'trtKnmphKcEv3jBMLkDf-ON8UCC41a1mnckYaeE-xBE',
   },
 };
 
