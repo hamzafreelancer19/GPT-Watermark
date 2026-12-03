@@ -46,6 +46,11 @@ import {
   saveImageToFolder,
   supportsDownloadFolder,
 } from '@/lib/download-folder';
+import {
+  fingerprintImage,
+  getCachedProcessedImage,
+  rememberProcessedImage,
+} from '@/lib/processed-image-cache';
 import { useStudio } from '@/components/studio-gate';
 
 type DownloadStatus = { kind: 'success' | 'error'; message: string } | null;
@@ -236,6 +241,8 @@ function StudioApp() {
     targetFile: File,
     targetAudit: Audit,
     auditId: number,
+    fingerprint: string,
+    cacheScope: string,
     rasterPromise: Promise<CleanedRasterResult | null>,
   ) => {
     if (auditCounterRef.current !== auditId) return;
@@ -323,6 +330,25 @@ function StudioApp() {
         if (auditCounterRef.current !== auditId) return;
       }
 
+      try {
+        await rememberProcessedImage({
+          fingerprint,
+          scope: cacheScope,
+          blob: raster.blob,
+          removed,
+        });
+      } catch (reason) {
+        setError(
+          reason instanceof Error
+            ? `Image cleaned, but its result could not be remembered: ${reason.message}`
+            : 'Image cleaned, but its result could not be remembered.',
+        );
+      }
+      if (auditCounterRef.current !== auditId) {
+        URL.revokeObjectURL(raster.url);
+        return;
+      }
+
       if (
         cleanedUrlRef.current &&
         cleanedUrlRef.current !== raster.url &&
@@ -362,16 +388,9 @@ function StudioApp() {
 
   const handleFile = useCallback(async (nextFile: File) => {
     const isGuestTrial = studio.ready && !studio.role;
-    if (
-      !studio.ready ||
-      (isGuestTrial &&
-        (!trialStorageReady || trialStorageError || trialUsed >= ANONYMOUS_TRIAL_LIMIT))
-    ) {
+    if (!studio.ready) {
       setError(
-        trialStorageError ||
-          (trialUsed >= ANONYMOUS_TRIAL_LIMIT
-            ? 'Your three-image free trial is complete. Sign in to continue.'
-            : 'Please wait while the free-trial limit is checked.'),
+        'Please wait while your access is checked.',
       );
       return;
     }
@@ -400,27 +419,84 @@ function StudioApp() {
     setWorkflow('auditing');
     setOpenGroup(null);
 
-    const cleanPromise = sanitizeImageRaster(nextFile)
-      .then((res) => {
-        if (auditCounterRef.current === currentAuditId) {
-          preCleanedResultRef.current = res;
-        } else {
-          URL.revokeObjectURL(res.url);
-        }
-        return res;
-      })
-      .catch(() => null);
-
     try {
-      const result = await auditFile(nextFile);
-      if (auditCounterRef.current === currentAuditId) {
-        setAudit(result);
-        void handleClean(nextFile, result, currentAuditId, cleanPromise);
+      const fingerprint = await fingerprintImage(nextFile);
+      if (auditCounterRef.current !== currentAuditId) return;
+      const cacheScope = studio.username ?? 'guest';
+      const [auditResult, cachedResult] = await Promise.all([
+        auditFile(nextFile),
+        getCachedProcessedImage(fingerprint, cacheScope),
+      ]);
+      if (auditCounterRef.current !== currentAuditId) return;
+
+      setAudit(auditResult);
+      if (cachedResult) {
+        const extension =
+          cachedResult.blob.type === 'image/png'
+            ? 'png'
+            : cachedResult.blob.type === 'image/webp'
+              ? 'webp'
+              : 'jpg';
+        const baseName = nextFile.name.replace(/\.[^/.]+$/, '');
+        const url = URL.createObjectURL(cachedResult.blob);
+        const result: CleanResult = {
+          blob: cachedResult.blob,
+          name: `${baseName}-clean.${extension}`,
+          size: cachedResult.blob.size,
+          removed: cachedResult.removed,
+          url,
+        };
+        cleanedUrlRef.current = url;
+        autoSaveStartedUrlRef.current = url;
+        if (isGuestTrial) {
+          trialResultUrlsRef.current.add(url);
+          setTrialResults((current) => [...current, result]);
+        }
+        setCleaned(result);
+        setDownloadStatus({
+          kind: 'success',
+          message: 'This image was already cleaned. Reusing its saved clean copy.',
+        });
+        setWorkflow('cleaned');
+        return;
       }
+
+      if (
+        isGuestTrial &&
+        (!trialStorageReady || trialStorageError || trialUsed >= ANONYMOUS_TRIAL_LIMIT)
+      ) {
+        setError(
+          trialStorageError ||
+            (trialUsed >= ANONYMOUS_TRIAL_LIMIT
+              ? 'Your three-image free trial is complete. Sign in to continue.'
+              : 'Please wait while the free-trial limit is checked.'),
+        );
+        setWorkflow('error');
+        return;
+      }
+
+      const cleanPromise = sanitizeImageRaster(nextFile)
+        .then((res) => {
+          if (auditCounterRef.current === currentAuditId) {
+            preCleanedResultRef.current = res;
+          } else {
+            URL.revokeObjectURL(res.url);
+          }
+          return res;
+        })
+        .catch(() => null);
+      void handleClean(
+        nextFile,
+        auditResult,
+        currentAuditId,
+        fingerprint,
+        cacheScope,
+        cleanPromise,
+      );
     } catch (reason) {
       if (auditCounterRef.current === currentAuditId) {
         setError(
-          reason instanceof Error ? reason.message : 'Could not inspect this file.',
+          reason instanceof Error ? reason.message : 'Could not inspect or restore this file.',
         );
         setWorkflow('error');
       }
@@ -429,6 +505,7 @@ function StudioApp() {
     handleClean,
     studio.ready,
     studio.role,
+    studio.username,
     trialStorageError,
     trialStorageReady,
     trialUsed,
