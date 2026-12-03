@@ -22,6 +22,15 @@ function imageFiles(list: FileList | File[] | null | undefined) {
 export function FileDrop({ onFiles, busy, busyLabel, multiple = true }: FileDropProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [clipboardUnavailable, setClipboardUnavailable] = useState(false);
+  const latestOnFiles = useRef(onFiles);
+  const lastClipboardImage = useRef('');
+  const readingClipboard = useRef(false);
+  const clipboardReadBlocked = useRef(false);
+
+  useEffect(() => {
+    latestOnFiles.current = onFiles;
+  }, [onFiles]);
 
   const choose = () => {
     preloadC2pa();
@@ -32,6 +41,87 @@ export function FileDrop({ onFiles, busy, busyLabel, multiple = true }: FileDrop
     const files = imageFiles(list);
     if (files.length && !busy) onFiles(files);
   };
+
+  useEffect(() => {
+    if (busy) return;
+
+    const readClipboardImage = async () => {
+      if (
+        readingClipboard.current ||
+        clipboardReadBlocked.current ||
+        document.visibilityState !== 'visible' ||
+        !document.hasFocus()
+      ) {
+        return;
+      }
+
+      if (!navigator.clipboard?.read) {
+        clipboardReadBlocked.current = true;
+        setClipboardUnavailable(true);
+        return;
+      }
+
+      readingClipboard.current = true;
+      let files: File[] = [];
+      let signature = '';
+      try {
+        const items = await navigator.clipboard.read();
+        const signatures: string[] = [];
+
+        for (const item of items) {
+          for (const type of item.types) {
+            if (!IMAGE_TYPES.has(type)) continue;
+
+            const image = await item.getType(type);
+            const middle = Math.floor(image.size / 2);
+            const sample = new Blob([
+              image.slice(0, 4096),
+              image.slice(Math.max(0, middle - 2048), middle + 2048),
+              image.slice(-4096),
+            ]);
+            const digest = await crypto.subtle.digest('SHA-256', await sample.arrayBuffer());
+            const signature = Array.from(new Uint8Array(digest), (byte) =>
+              byte.toString(16).padStart(2, '0'),
+            ).join('');
+            signatures.push(`${type}:${image.size}:${signature}`);
+
+            const extension = type.split('/')[1].replace('jpeg', 'jpg');
+            files.push(new File([image], `clipboard-image.${extension}`, { type }));
+          }
+        }
+
+        signature = signatures.join(':');
+        setClipboardUnavailable(false);
+      } catch {
+        clipboardReadBlocked.current = true;
+        setClipboardUnavailable(true);
+      } finally {
+        readingClipboard.current = false;
+      }
+
+      if (files.length && signature !== lastClipboardImage.current) {
+        lastClipboardImage.current = signature;
+        preloadC2pa();
+        latestOnFiles.current(files);
+      }
+    };
+
+    void readClipboardImage();
+    const intervalId = window.setInterval(() => void readClipboardImage(), 1500);
+    const handleClipboardChange = () => void readClipboardImage();
+    const handleFocus = () => void readClipboardImage();
+
+    document.addEventListener('visibilitychange', handleFocus);
+    window.addEventListener('focus', handleFocus);
+    navigator.clipboard?.addEventListener('clipboardchange', handleClipboardChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleFocus);
+      window.removeEventListener('focus', handleFocus);
+      navigator.clipboard?.removeEventListener('clipboardchange', handleClipboardChange);
+    };
+  }, [busy]);
 
   // Global clipboard paste listener
   useEffect(() => {
@@ -120,6 +210,12 @@ export function FileDrop({ onFiles, busy, busyLabel, multiple = true }: FileDrop
             ? 'One or many. JPEG, PNG, and WebP up to 50 MB each'
             : 'One image at a time. JPEG, PNG, and WebP up to 50 MB each'}
       </p>
+
+      {clipboardUnavailable && !busy && (
+        <p role="status" className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+          Allow clipboard access for auto-detection, or use Ctrl+V.
+        </p>
+      )}
 
       <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
         {['JPEG', 'PNG', 'WEBP', 'GIF'].map((format) => (
