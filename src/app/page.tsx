@@ -770,6 +770,7 @@ function StudioApp() {
                 onDownload={handleDownload}
                 downloadDisabled={renameInProgress}
                 downloadsEnabled={canDownloadCurrent}
+                autoSaveEnabled={autoSaveEnabled}
                 copyEnabled={Boolean(studio.role)}
               />
             </div>

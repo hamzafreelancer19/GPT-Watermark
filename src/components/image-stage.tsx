@@ -27,6 +27,7 @@ interface ImageStageProps {
   onDownload?: () => void;
   downloadDisabled?: boolean;
   downloadsEnabled?: boolean;
+  autoSaveEnabled?: boolean;
   copyEnabled?: boolean;
 }
 
@@ -39,6 +40,7 @@ export function ImageStage({
   onDownload,
   downloadDisabled = false,
   downloadsEnabled = true,
+  autoSaveEnabled = false,
   copyEnabled = true,
 }: ImageStageProps) {
   const [sourceUrl, setSourceUrl] = useState('');
@@ -191,7 +193,7 @@ export function ImageStage({
                   </div>
 
                   {/* Immediate Download & Copy Button on Stage */}
-                  {downloadsEnabled && downloadFolderName && onDownload ? (
+                  {downloadsEnabled && !autoSaveEnabled && downloadFolderName && onDownload ? (
                     <button
                       type="button"
                       onClick={onDownload}
@@ -202,7 +204,7 @@ export function ImageStage({
                       <ArrowDownToLine size={13} />
                       <span>{downloadDisabled ? 'Naming…' : 'Save'}</span>
                     </button>
-                  ) : downloadsEnabled ? (
+                  ) : downloadsEnabled && !autoSaveEnabled ? (
                     <a
                       href={cleaned.url}
                       download={cleaned.name}
@@ -430,7 +432,7 @@ export function ImageStage({
                 )}
               </div>
               <div className="flex items-center gap-2">
-                {cleaned && downloadsEnabled &&
+                {cleaned && downloadsEnabled && !autoSaveEnabled &&
                   (downloadFolderName && onDownload ? (
                     <button
                       type="button"
