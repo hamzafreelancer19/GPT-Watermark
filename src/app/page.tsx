@@ -447,7 +447,6 @@ function StudioApp() {
           url,
         };
         cleanedUrlRef.current = url;
-        autoSaveStartedUrlRef.current = url;
         if (isGuestTrial) {
           trialResultUrlsRef.current.add(url);
           setTrialResults((current) => [...current, result]);
