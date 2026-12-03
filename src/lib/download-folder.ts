@@ -101,7 +101,8 @@ export async function saveImageToFolder(
   blob: Blob,
   name: string,
 ) {
-  if (folder.requestPermission) {
+  const currentPermission = await folder.queryPermission?.({ mode: 'readwrite' });
+  if (currentPermission !== 'granted' && folder.requestPermission) {
     const permission = await folder.requestPermission({ mode: 'readwrite' });
     if (permission !== 'granted') {
       throw new Error('Folder permission was not granted. Choose the folder again.');

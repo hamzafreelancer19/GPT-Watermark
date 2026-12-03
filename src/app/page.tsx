@@ -52,6 +52,7 @@ type DownloadStatus = { kind: 'success' | 'error'; message: string } | null;
 
 const ANONYMOUS_TRIAL_LIMIT = 3;
 const ANONYMOUS_TRIAL_STORAGE_KEY = 'gpt-watermark-clear-anonymous-trial-v1';
+const AUTO_SAVE_STORAGE_KEY = 'gpt-watermark-clear-auto-save-v1';
 
 function readAnonymousTrialCount() {
   const storedCount = window.localStorage.getItem(ANONYMOUS_TRIAL_STORAGE_KEY);
@@ -77,6 +78,7 @@ function StudioApp() {
   const [downloadFolder, setDownloadFolder] = useState<FileSystemDirectoryHandle | null>(null);
   const [downloadStatus, setDownloadStatus] = useState<DownloadStatus>(null);
   const [savingDownload, setSavingDownload] = useState(false);
+  const [autoSaveEnabled, setAutoSaveEnabled] = useState(false);
   const [renameInProgress, setRenameInProgress] = useState(false);
   const [trialUsed, setTrialUsed] = useState(0);
   const [trialStorageReady, setTrialStorageReady] = useState(false);
@@ -88,6 +90,8 @@ function StudioApp() {
   const cleanedUrlRef = useRef<string | null>(null);
   const trialResultUrlsRef = useRef<Set<string>>(new Set());
   const preCleanedResultRef = useRef<CleanedRasterResult | null>(null);
+  const autoSaveStartedUrlRef = useRef<string | null>(null);
+  const downloadLockRef = useRef(false);
 
   useEffect(() => {
     if (!studio.ready) return;
@@ -112,6 +116,14 @@ function StudioApp() {
   useEffect(() => {
     preloadC2pa();
     setCanChooseDownloadFolder(supportsDownloadFolder());
+    try {
+      setAutoSaveEnabled(window.localStorage.getItem(AUTO_SAVE_STORAGE_KEY) === 'true');
+    } catch {
+      setDownloadStatus({
+        kind: 'error',
+        message: 'Auto-save preference could not be loaded from browser storage.',
+      });
+    }
     if (supportsDownloadFolder()) {
       getRememberedDownloadFolder()
         .then((folder) => {
@@ -127,12 +139,24 @@ function StudioApp() {
     setDownloadStatus(null);
     try {
       const folder = await pickDownloadFolder();
-      setDownloadFolder(folder);
       try {
         await rememberDownloadFolder(folder);
       } catch {
         // The folder still works for this session if browser storage is unavailable.
       }
+      if (autoSaveEnabled) {
+        const currentPermission = await folder.queryPermission?.({ mode: 'readwrite' });
+        if (currentPermission !== 'granted' && folder.requestPermission) {
+          const permission = await folder.requestPermission({ mode: 'readwrite' });
+          if (permission !== 'granted') {
+            setDownloadFolder(folder);
+            setAutoSaveEnabled(false);
+            window.localStorage.setItem(AUTO_SAVE_STORAGE_KEY, 'false');
+            throw new Error('Folder permission was not granted. Auto-save has been turned off.');
+          }
+        }
+      }
+      setDownloadFolder(folder);
     } catch (reason) {
       if (reason instanceof DOMException && reason.name === 'AbortError') return;
       setDownloadStatus({
@@ -147,10 +171,12 @@ function StudioApp() {
       !studio.role ||
       !cleaned ||
       trialResultUrlsRef.current.has(cleaned.url) ||
-      !downloadFolder
+      !downloadFolder ||
+      downloadLockRef.current
     ) {
       return;
     }
+    downloadLockRef.current = true;
     setSavingDownload(true);
     setDownloadStatus(null);
     try {
@@ -165,7 +191,44 @@ function StudioApp() {
         message: reason instanceof Error ? reason.message : 'Could not save the image to that folder.',
       });
     } finally {
+      downloadLockRef.current = false;
       setSavingDownload(false);
+    }
+  };
+
+  const handleToggleAutoSave = async () => {
+    if (autoSaveEnabled) {
+      setAutoSaveEnabled(false);
+      try {
+        window.localStorage.setItem(AUTO_SAVE_STORAGE_KEY, 'false');
+        setDownloadStatus(null);
+      } catch {
+        setDownloadStatus({
+          kind: 'error',
+          message: 'Auto-save is off for this session, but the preference could not be saved.',
+        });
+      }
+      return;
+    }
+
+    try {
+      if (downloadFolder) {
+        const currentPermission = await downloadFolder.queryPermission?.({ mode: 'readwrite' });
+        if (currentPermission !== 'granted' && downloadFolder.requestPermission) {
+          const permission = await downloadFolder.requestPermission({ mode: 'readwrite' });
+          if (permission !== 'granted') {
+            throw new Error('Folder permission was not granted. Choose the folder again.');
+          }
+        }
+      }
+      window.localStorage.setItem(AUTO_SAVE_STORAGE_KEY, 'true');
+      setDownloadStatus(null);
+      setAutoSaveEnabled(true);
+    } catch (reason) {
+      setDownloadStatus({
+        kind: 'error',
+        message: reason instanceof Error ? reason.message : 'Could not enable auto-save.',
+      });
     }
   };
 
@@ -420,6 +483,30 @@ function StudioApp() {
     Boolean(studio.role) || (isGuestTrial && isCurrentTrialOutput);
 
   useEffect(() => {
+    if (
+      !autoSaveEnabled ||
+      !studio.role ||
+      !downloadFolder ||
+      !cleaned ||
+      isCurrentTrialOutput ||
+      renameInProgress ||
+      autoSaveStartedUrlRef.current === cleaned.url
+    ) {
+      return;
+    }
+    autoSaveStartedUrlRef.current = cleaned.url;
+    void handleDownload();
+  }, [
+    autoSaveEnabled,
+    cleaned,
+    downloadFolder,
+    handleDownload,
+    isCurrentTrialOutput,
+    renameInProgress,
+    studio.role,
+  ]);
+
+  useEffect(() => {
     return () => {
       if (
         cleanedUrlRef.current &&
@@ -508,15 +595,40 @@ function StudioApp() {
                         </p>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleChooseDownloadFolder}
-                      className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-zinc-900 dark:text-emerald-300 dark:hover:bg-zinc-800"
-                    >
-                      <FolderOpen size={14} />
-                      {downloadFolder ? 'Change folder' : 'Choose folder'}
-                    </button>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleToggleAutoSave}
+                        aria-pressed={autoSaveEnabled}
+                        title={
+                          downloadFolder
+                            ? `Automatically save cleaned images to ${downloadFolder.name}`
+                            : 'Auto-save cleaned images after choosing a folder'
+                        }
+                        className={`focus-ring inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                          autoSaveEnabled
+                            ? 'border-emerald-500 bg-emerald-600 text-white hover:bg-emerald-700'
+                            : 'border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-zinc-900 dark:text-emerald-300 dark:hover:bg-zinc-800'
+                        }`}
+                      >
+                        <Check size={14} />
+                        Auto-save {autoSaveEnabled ? 'On' : 'Off'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleChooseDownloadFolder}
+                        className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-zinc-900 dark:text-emerald-300 dark:hover:bg-zinc-800"
+                      >
+                        <FolderOpen size={14} />
+                        {downloadFolder ? 'Change folder' : 'Choose folder'}
+                      </button>
+                    </div>
                   </div>
+                )}
+                {downloadStatus?.kind === 'error' && !cleaned && (
+                  <p role="alert" className="mb-3 text-xs text-amber-700 dark:text-amber-400">
+                    {downloadStatus.message}
+                  </p>
                 )}
 
                 {trialStorageError ? (
