@@ -84,6 +84,7 @@ function StudioApp() {
   const [downloadStatus, setDownloadStatus] = useState<DownloadStatus>(null);
   const [savingDownload, setSavingDownload] = useState(false);
   const [autoSaveEnabled, setAutoSaveEnabled] = useState(false);
+  const [currentOutputSaved, setCurrentOutputSaved] = useState(false);
   const [renameInProgress, setRenameInProgress] = useState(false);
   const [trialUsed, setTrialUsed] = useState(0);
   const [trialStorageReady, setTrialStorageReady] = useState(false);
@@ -186,6 +187,7 @@ function StudioApp() {
     setDownloadStatus(null);
     try {
       const fileName = await saveImageToFolder(downloadFolder, cleaned.blob, cleaned.name);
+      setCurrentOutputSaved(true);
       setDownloadStatus({
         kind: 'success',
         message: `Saved ${fileName} to ${downloadFolder.name}.`,
@@ -395,6 +397,7 @@ function StudioApp() {
       return;
     }
 
+    setCurrentOutputSaved(false);
     const currentAuditId = ++auditCounterRef.current;
     setDownloadStatus(null);
     setUpgradeRequired(false);
@@ -512,6 +515,7 @@ function StudioApp() {
 
   const reset = () => {
     auditCounterRef.current++;
+    setCurrentOutputSaved(false);
     setDownloadStatus(null);
     setUpgradeRequired(false);
     if (
@@ -550,6 +554,9 @@ function StudioApp() {
 
   const isBusy = workflow === 'auditing' || workflow === 'cleaning';
   const isGuestTrial = studio.ready && !studio.role;
+  const holdNewImages = Boolean(
+    studio.role && cleaned && !currentOutputSaved,
+  );
   const trialLimitReached =
     isGuestTrial && trialStorageReady && trialUsed >= ANONYMOUS_TRIAL_LIMIT;
   const isCurrentTrialOutput = cleaned
@@ -732,10 +739,12 @@ function StudioApp() {
                       const nextFile = files[0];
                       if (nextFile) void handleFile(nextFile);
                     }}
-                    busy={isBusy || !studio.ready || (isGuestTrial && !trialStorageReady)}
+                    busy={isBusy || holdNewImages || !studio.ready || (isGuestTrial && !trialStorageReady)}
                     busyLabel={
                       !studio.ready || (isGuestTrial && !trialStorageReady)
                         ? 'Checking your free-trial access'
+                        : holdNewImages
+                          ? 'Save this cleaned image to continue'
                         : undefined
                     }
                     multiple={!isGuestTrial}

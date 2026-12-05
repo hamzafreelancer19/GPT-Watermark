@@ -27,10 +27,24 @@ export function FileDrop({ onFiles, busy, busyLabel, multiple = true }: FileDrop
   const lastClipboardImage = useRef('');
   const readingClipboard = useRef(false);
   const clipboardReadBlocked = useRef(false);
+  const pendingClipboardFiles = useRef<File[] | null>(null);
+  const pendingClipboardSignature = useRef('');
 
   useEffect(() => {
     latestOnFiles.current = onFiles;
   }, [onFiles]);
+
+  useEffect(() => {
+    if (!busy && pendingClipboardFiles.current?.length) {
+      const files = pendingClipboardFiles.current;
+      pendingClipboardFiles.current = null;
+      if (pendingClipboardSignature.current) {
+        lastClipboardImage.current = pendingClipboardSignature.current;
+        pendingClipboardSignature.current = '';
+      }
+      latestOnFiles.current(files);
+    }
+  }, [busy]);
 
   const choose = () => {
     preloadC2pa();
@@ -39,12 +53,16 @@ export function FileDrop({ onFiles, busy, busyLabel, multiple = true }: FileDrop
 
   const accept = (list: FileList | File[] | null | undefined) => {
     const files = imageFiles(list);
-    if (files.length && !busy) onFiles(files);
+    if (!files.length) return;
+    if (busy) {
+      pendingClipboardFiles.current = files;
+      pendingClipboardSignature.current = '';
+      return;
+    }
+    onFiles(files);
   };
 
   useEffect(() => {
-    if (busy) return;
-
     const readClipboardImage = async () => {
       if (
         readingClipboard.current ||
@@ -100,9 +118,14 @@ export function FileDrop({ onFiles, busy, busyLabel, multiple = true }: FileDrop
       }
 
       if (files.length && signature !== lastClipboardImage.current) {
-        lastClipboardImage.current = signature;
-        preloadC2pa();
-        latestOnFiles.current(files);
+        if (busy) {
+          pendingClipboardFiles.current = files;
+          pendingClipboardSignature.current = signature;
+        } else {
+          lastClipboardImage.current = signature;
+          preloadC2pa();
+          latestOnFiles.current(files);
+        }
       }
     };
 
@@ -138,8 +161,13 @@ export function FileDrop({ onFiles, busy, busyLabel, multiple = true }: FileDrop
         }
       }
       if (pasted.length) {
-        preloadC2pa();
-        onFiles(pasted);
+        if (busy) {
+          pendingClipboardFiles.current = pasted;
+          pendingClipboardSignature.current = '';
+        } else {
+          preloadC2pa();
+          onFiles(pasted);
+        }
       }
     };
 
