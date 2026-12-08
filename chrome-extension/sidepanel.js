@@ -7,6 +7,7 @@ const CHUNK_BYTES = 96 * 1024;
 const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 
 const statusElement = document.getElementById('status');
+const allowClipboardButton = document.getElementById('allow-clipboard');
 const toggleButton = document.getElementById('toggle');
 const checkButton = document.getElementById('check');
 const folderNameElement = document.getElementById('folder-name');
@@ -15,6 +16,7 @@ const autoSaveButton = document.getElementById('auto-save');
 
 let monitoring = true;
 let stateReady = false;
+let clipboardPermissionGranted = false;
 let lastClipboardSignature = '';
 let pendingImage = null;
 let sendingImage = false;
@@ -352,7 +354,11 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (changes.autoPasteEnabledV2) {
     monitoring = changes.autoPasteEnabledV2.newValue === true;
     updateToggle();
-    showStatus(monitoring ? 'Monitoring' : 'Paused');
+    showStatus(
+      clipboardPermissionGranted
+        ? monitoring ? 'Monitoring' : 'Paused'
+        : 'Allow clipboard access to send copied images',
+    );
     if (monitoring) void sendPendingImage();
   }
   if (changes.sharedDownloadFolderName) {
@@ -365,8 +371,49 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 });
 
 checkButton.addEventListener('click', () => {
+  if (!clipboardPermissionGranted) {
+    allowClipboardButton.hidden = false;
+    showStatus('Allow clipboard access before checking for images');
+    return;
+  }
   showStatus('Checking…');
   clipboardPort.postMessage({ type: 'check' });
+});
+
+allowClipboardButton.addEventListener('click', async () => {
+  allowClipboardButton.disabled = true;
+  try {
+    const granted = await chrome.permissions.request({
+      permissions: ['clipboardRead'],
+    });
+    if (!granted) {
+      showStatus('Clipboard access was not allowed', true);
+      return;
+    }
+
+    clipboardPermissionGranted = true;
+    allowClipboardButton.hidden = true;
+    clipboardPort.postMessage({ type: 'ready', enabled: monitoring });
+    clipboardPort.postMessage({ type: 'check' });
+    showStatus(monitoring ? 'Clipboard access allowed. Monitoring' : 'Clipboard access allowed. Paused');
+  } catch (error) {
+    showStatus(
+      error instanceof Error
+        ? `Could not request clipboard access: ${error.message}`
+        : 'Could not request clipboard access.',
+      true,
+    );
+  } finally {
+    allowClipboardButton.disabled = false;
+  }
+});
+
+chrome.permissions.onRemoved.addListener((permissions) => {
+  if (!permissions.permissions?.includes('clipboardRead')) return;
+  clipboardPermissionGranted = false;
+  allowClipboardButton.hidden = false;
+  clipboardPort.postMessage({ type: 'permission-revoked' });
+  showStatus('Clipboard access was removed. Allow access to send images', true);
 });
 
 void chrome.storage.local
@@ -376,19 +423,23 @@ void chrome.storage.local
     'sharedDownloadFolderName',
     'autoSaveEnabled',
   ])
-  .then((saved) => {
+  .then(async (saved) => {
     lastClipboardSignature = saved.lastProcessedClipboardSignature || '';
     monitoring = saved.autoPasteEnabledV2 !== false;
     autoSaveEnabled = saved.autoSaveEnabled === true;
     updateToggle();
     updateFolderSettings(saved.sharedDownloadFolderName || '');
     stateReady = true;
-    showStatus(
-      monitoring
-        ? 'Monitoring'
-        : 'Paused',
-    );
-    clipboardPort.postMessage({ type: 'ready', enabled: monitoring });
+    clipboardPermissionGranted = await chrome.permissions.contains({
+      permissions: ['clipboardRead'],
+    });
+    allowClipboardButton.hidden = clipboardPermissionGranted;
+    if (clipboardPermissionGranted) {
+      showStatus(monitoring ? 'Monitoring' : 'Paused');
+      clipboardPort.postMessage({ type: 'ready', enabled: monitoring });
+    } else {
+      showStatus('Allow clipboard access to send copied images');
+    }
   })
   .catch((error) => {
     showStatus(

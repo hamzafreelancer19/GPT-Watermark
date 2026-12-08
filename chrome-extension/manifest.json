@@ -1,15 +1,17 @@
 {
   "manifest_version": 3,
   "name": "GPT Watermark Clear Clipboard Helper",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "minimum_chrome_version": "116",
   "description": "Send copied images to an already-open GPT Watermark Clear tab from Chrome's side panel.",
   "permissions": [
-    "clipboardRead",
     "sidePanel",
     "scripting",
     "storage",
     "offscreen"
+  ],
+  "optional_permissions": [
+    "clipboardRead"
   ],
   "host_permissions": [
     "https://gpt-watermark.vercel.app/*",

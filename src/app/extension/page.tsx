@@ -34,7 +34,7 @@ const setupSteps = [
     number: '03',
     title: 'Open the side panel',
     description:
-      'Keep GPT Watermark Clear open in another tab, sign in, then click the extension icon and copy an image.',
+      'Keep GPT Watermark Clear open in another tab, sign in, click the extension icon, allow clipboard access in the panel, then copy an image.',
   },
 ];
 
@@ -112,7 +112,7 @@ export default function ExtensionPage() {
                 </h2>
               </div>
               <ul className="mt-4 space-y-3 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
-                <li>Chrome asks you to grant clipboard access when you install the extension.</li>
+                <li>Grant clipboard access from the extension side panel when prompted.</li>
                 <li>Monitoring runs only while its side panel is open and not paused.</li>
                 <li>The extension transfers images between browser pages; it does not upload them.</li>
                 <li>Automatic processing may use a free-trial image or watermark credits.</li>

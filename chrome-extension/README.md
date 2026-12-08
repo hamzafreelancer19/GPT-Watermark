@@ -10,7 +10,7 @@ This Manifest V3 Chrome extension opens a side panel and uses an offscreen exten
 4. Open GPT Watermark Clear in a tab and sign in.
 5. Click the extension icon to open the side panel, then copy an image.
 
-Chrome shows the extension's clipboard permission during installation. Auto-paste starts **On**; turn it off in the cleaner or pause monitoring in the side panel whenever needed. Both controls stay in sync. Choose a save folder in the extension side panel; the cleaner shows the same folder and sends cleaned images to it. The cleaner's **Choose folder** button requests the shared picker from the extension panel. The Auto-save setting also stays in sync between the cleaner and extension. Keep the side panel open while copying images. Every new copied image is automatically processed and may use a free-trial image or watermark credits. The cleaner remembers the last clipboard image, so refreshing the page will not automatically process that same image again.
+Grant clipboard access with **Allow clipboard access** in the extension side panel. Auto-paste starts **On**; turn it off in the cleaner or pause monitoring in the side panel whenever needed. Both controls stay in sync. Choose a save folder in the extension side panel; the cleaner shows the same folder and sends cleaned images to it. The cleaner's **Choose folder** button requests the shared picker from the extension panel. The Auto-save setting also stays in sync between the cleaner and extension. Keep the side panel open while copying images. Every new copied image is automatically processed and may use a free-trial image or watermark credits. The cleaner remembers the last clipboard image, so refreshing the page will not automatically process that same image again.
 
 ## Package
 

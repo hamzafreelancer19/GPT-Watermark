@@ -231,7 +231,11 @@ chrome.runtime.onConnect.addListener((port) => {
       port.postMessage({ type: 'folder-picker-request' });
     }
     port.onMessage.addListener((message) => {
-      if (message?.type === 'ready') {
+      if (message?.type === 'permission-revoked') {
+        void closeOffscreenDocument().catch((error) => {
+          console.error('Could not stop the clipboard reader.', error);
+        });
+      } else if (message?.type === 'ready') {
         monitoringEnabled = message.enabled === true;
         void ensureOffscreenDocument()
           .then(() => offscreenPort?.postMessage({
