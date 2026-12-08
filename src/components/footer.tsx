@@ -48,6 +48,7 @@ export function Footer({
               {[
                 { href: '/about', label: 'About' },
                 { href: '/contact', label: 'Contact' },
+                { href: '/extension', label: 'Chrome extension' },
                 { href: '/pricing', label: 'Pricing' },
                 { href: '/blog', label: 'Blog' },
               ].map((link) => (

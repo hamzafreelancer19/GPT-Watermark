@@ -63,6 +63,35 @@ export function FileDrop({ onFiles, busy, busyLabel, multiple = true }: FileDrop
   };
 
   useEffect(() => {
+    const handleExtensionImage = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      if (event.data?.source !== 'gpt-watermark-clipboard-extension') return;
+      if (event.data?.type !== 'clipboard-image' || !(event.data.image instanceof Blob)) return;
+      if (typeof event.data.id !== 'string') return;
+
+      const image = event.data.image;
+      if (!IMAGE_TYPES.has(image.type)) return;
+      const signature =
+        typeof event.data.signature === 'string' ? event.data.signature : '';
+      if (signature) lastClipboardImage.current = signature;
+
+      const extension = image.type.split('/')[1].replace('jpeg', 'jpg');
+      accept([new File([image], `clipboard-image.${extension}`, { type: image.type })]);
+      window.postMessage(
+        {
+          source: 'gpt-watermark-page',
+          type: 'clipboard-image-accepted',
+          id: event.data.id,
+        },
+        window.location.origin,
+      );
+    };
+
+    window.addEventListener('message', handleExtensionImage);
+    return () => window.removeEventListener('message', handleExtensionImage);
+  }, [busy, onFiles]);
+
+  useEffect(() => {
     const readClipboardImage = async () => {
       if (
         readingClipboard.current ||

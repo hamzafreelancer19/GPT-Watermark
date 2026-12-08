@@ -1,0 +1,125 @@
+:root {
+  color-scheme: light;
+  font-family: Arial, sans-serif;
+  color: #17211d;
+  background: #f7faf8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 260px;
+}
+
+main {
+  padding: 24px 18px;
+}
+
+.brand-mark {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid #a7e2c5;
+  border-radius: 14px;
+  background: #e8f8ef;
+  color: #087443;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.eyebrow {
+  margin: 24px 0 7px;
+  color: #16834f;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+h1 {
+  margin: 0;
+  font-size: 23px;
+  letter-spacing: -0.04em;
+}
+
+.intro {
+  color: #53605a;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.status {
+  min-height: 54px;
+  margin: 18px 0 12px;
+  padding: 12px;
+  border: 1px solid #ccebd9;
+  border-radius: 12px;
+  background: #effaf3;
+  color: #17653f;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.status.error {
+  border-color: #f2c5c5;
+  background: #fff3f3;
+  color: #9c2929;
+}
+
+button {
+  width: 100%;
+  min-height: 40px;
+  margin: 0 0 9px;
+  border: 1px solid #087443;
+  border-radius: 10px;
+  background: #087443;
+  color: white;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+button:hover {
+  background: #066138;
+}
+
+button.secondary {
+  border-color: #d7e1da;
+  background: white;
+  color: #263b30;
+}
+
+button.secondary:hover {
+  background: #f0f7f2;
+}
+
+.notice {
+  margin-top: 12px;
+  padding: 13px;
+  border: 1px solid #e1e9e3;
+  border-radius: 12px;
+  background: white;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.notice p {
+  margin: 6px 0 0;
+  color: #53605a;
+}
+
+.privacy {
+  margin: 14px 0;
+  color: #65716a;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+a {
+  color: #087443;
+  font-size: 12px;
+  font-weight: 700;
+}

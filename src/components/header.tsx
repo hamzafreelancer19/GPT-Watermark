@@ -24,6 +24,7 @@ const links = [
   { href: '/referrals', label: 'Referrals', tool: null },
   { href: '/pricing', label: 'Pricing', tool: null },
   { href: '/blog', label: 'Blog', tool: null },
+  { href: '/extension', label: 'Extension', tool: null },
 ];
 
 const adminToolLinks = [
@@ -31,6 +32,7 @@ const adminToolLinks = [
   { href: '/create', label: 'Mockups', tool: 'mockups' as const },
   { href: '/seo', label: 'Listing SEO', tool: 'seo' as const },
   { href: '/keywords', label: 'Keywords', tool: 'keywords' as const },
+  { href: '/extension', label: 'Extension', tool: null },
 ];
 
 export function Header() {
@@ -49,7 +51,7 @@ export function Header() {
     : links.filter((link) =>
         link.tool
           ? (link.tool === 'watermark' || Boolean(studio.role)) && studio.tools[link.tool]
-          : Boolean(studio.role) || link.href === '/blog',
+          : Boolean(studio.role) || link.href === '/blog' || link.href === '/extension',
       );
   const profileName = studio.displayName || studio.username || 'Profile';
   const profileInitial = profileName.trim().charAt(0).toUpperCase() || '?';

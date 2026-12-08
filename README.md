@@ -12,10 +12,23 @@ Sign-in is required. Watermark removal stays on the device. Auto-rename, listing
 | Mockups | `/create` | Reads a product photo and generates 6 lifestyle mockups with Cloudflare Flux 2 Dev, keeping the product from the reference image. |
 | SEO | `/seo` | Reads a clear product photo plus competitor titles, descriptions, and tags. Free Groq vision returns a title (121–139 characters), a description, and up to 13 tags (Cloudflare Qwen is backup). An optional shop name is written into the description. Start with one competitor and use **Add competitor** for more, up to 8. |
 | Keywords | `/keywords` | Analyzes a product thumbnail with free Groq vision and returns the main search keyword plus related keywords (Cloudflare is backup). |
+| Chrome extension | `/extension` | Download and install the clipboard side-panel helper to send copied images to the open cleaner tab without switching tabs. |
 | Pricing | `/pricing` | Members can select a one-time credit pack, pay using the configured manual payment method, and submit a transaction ID or screenshot for admin review. |
 | Profile | `/profile` | Members can update their display name and change their password. |
 | Referrals | `/referrals` | Members can copy their invite link and track signup rewards from the profile dropdown. |
 | Admin | `/admin` | Admins add and disable users, reset passwords, turn tools on or off, configure payment details, and review payment requests and studio activity. The account from `AUTH_USERNAME` is the first admin. |
+
+## Chrome clipboard helper
+
+The `/extension` page provides a Manifest V3 extension ZIP for Chrome. The extension's side panel watches the clipboard only while the panel is open and monitoring is enabled. When a supported image is copied, it sends the image to an already-open GPT Watermark Clear tab in the same browser, where the normal local cleaner workflow runs. The image is transferred between browser pages and is not uploaded by the extension. Automatic processing may use a free-trial image or watermark credits.
+
+Chrome does not allow websites to install extensions directly from a ZIP. After downloading, extract the ZIP, open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the extracted folder. Keep the cleaner open in a tab, open the extension's side panel from the toolbar, and sign in to the cleaner tab. Use **Pause monitoring** whenever you do not want copied images processed.
+
+The extension currently supports the default production URL (`https://gpt-watermark.vercel.app`) and local development (`http://localhost:3000`). Rebuild the public download after changing extension sources:
+
+```powershell
+.\scripts\package-extension.ps1
+```
 
 ## Setup
 
