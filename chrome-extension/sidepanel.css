@@ -89,22 +89,17 @@ button.secondary:hover {
   background: #f0f7f2;
 }
 
-.folder-settings {
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid #dfe8e2;
+#image-preview {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  margin-top: 12px;
+  border: 1px solid #dce5df;
+  border-radius: 10px;
+  object-fit: contain;
+  background: white;
 }
 
-.folder-settings p {
-  overflow: hidden;
-  margin: 0 0 8px;
-  color: #53605a;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.folder-settings button {
-  min-height: 38px;
-  font-size: 13px;
+#image-preview[hidden] {
+  display: none;
 }

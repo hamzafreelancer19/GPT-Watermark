@@ -39,8 +39,17 @@ function bytesToBase64(bytes) {
 async function readClipboard(reportEmpty = false) {
   if (readingClipboard) return;
   readingClipboard = true;
+  let timeout;
   try {
-    const items = await navigator.clipboard.read();
+    const items = await Promise.race([
+      navigator.clipboard.read(),
+      new Promise((_, reject) => {
+        timeout = window.setTimeout(
+          () => reject(new Error('Clipboard check timed out. Copy the image again and retry.')),
+          5000,
+        );
+      }),
+    ]);
     let image = null;
     for (const item of items) {
       const mime = item.types.find((type) => IMAGE_TYPES.has(type));
@@ -89,6 +98,7 @@ async function readClipboard(reportEmpty = false) {
         : 'Clipboard access failed. Check the extension clipboard permission.',
     );
   } finally {
+    window.clearTimeout(timeout);
     readingClipboard = false;
   }
 }

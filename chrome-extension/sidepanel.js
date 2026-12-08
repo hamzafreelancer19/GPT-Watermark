@@ -10,9 +10,7 @@ const statusElement = document.getElementById('status');
 const allowClipboardButton = document.getElementById('allow-clipboard');
 const toggleButton = document.getElementById('toggle');
 const checkButton = document.getElementById('check');
-const folderNameElement = document.getElementById('folder-name');
-const chooseFolderButton = document.getElementById('choose-folder');
-const autoSaveButton = document.getElementById('auto-save');
+const imagePreview = document.getElementById('image-preview');
 
 let monitoring = true;
 let stateReady = false;
@@ -22,8 +20,7 @@ let pendingImage = null;
 let sendingImage = false;
 let retryAfter = 0;
 let activeTransfer = null;
-let autoSaveEnabled = false;
-let sharedFolderName = '';
+let imagePreviewUrl = '';
 
 function showStatus(message, isError = false) {
   statusElement.textContent = message;
@@ -32,13 +29,6 @@ function showStatus(message, isError = false) {
 
 function updateToggle() {
   toggleButton.textContent = monitoring ? 'Pause' : 'Resume';
-}
-
-function updateFolderSettings(folderName) {
-  sharedFolderName = folderName || '';
-  folderNameElement.textContent = sharedFolderName || 'No save folder selected';
-  autoSaveButton.textContent = `Auto-save ${autoSaveEnabled ? 'On' : 'Off'}`;
-  autoSaveButton.setAttribute('aria-pressed', String(autoSaveEnabled));
 }
 
 function extensionForMime(mime) {
@@ -51,6 +41,20 @@ function bytesToBase64(bytes) {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + 24_576));
   }
   return btoa(binary);
+}
+
+async function signatureFor(image) {
+  const middle = Math.floor(image.size / 2);
+  const sample = new Blob([
+    image.slice(0, 4096),
+    image.slice(Math.max(0, middle - 2048), middle + 2048),
+    image.slice(-4096),
+  ]);
+  const digest = await crypto.subtle.digest('SHA-256', await sample.arrayBuffer());
+  const hex = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+  return `${image.type}:${image.size}:${hex}`;
 }
 
 async function findCleanerTab() {
@@ -199,7 +203,16 @@ async function sendPendingImage() {
 }
 
 function queueClipboardImage(image, signature) {
-  if (signature === lastClipboardSignature || signature === pendingImage?.signature) return;
+  if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+  imagePreviewUrl = URL.createObjectURL(image);
+  imagePreview.src = imagePreviewUrl;
+  imagePreview.hidden = false;
+
+  if (signature === lastClipboardSignature) {
+    showStatus('This image was already sent');
+    return;
+  }
+  if (signature === pendingImage?.signature) return;
   pendingImage = { image, signature };
   void sendPendingImage();
 }
@@ -278,55 +291,6 @@ function handleClipboardMessage(message) {
 
 const clipboardPort = chrome.runtime.connect({ name: 'clipboard-sidepanel' });
 clipboardPort.onMessage.addListener(handleClipboardMessage);
-clipboardPort.onMessage.addListener((message) => {
-  if (message?.type === 'folder-picker-request') {
-    showStatus('Choose a folder below');
-  }
-});
-
-chooseFolderButton.addEventListener('click', async () => {
-  if (typeof window.showDirectoryPicker !== 'function') {
-    showStatus('Folder selection is not supported in this browser.', true);
-    return;
-  }
-
-  try {
-    const folder = await window.showDirectoryPicker({ mode: 'readwrite' });
-    const currentPermission = await folder.queryPermission({ mode: 'readwrite' });
-    const permission = currentPermission === 'granted'
-      ? currentPermission
-      : await folder.requestPermission({ mode: 'readwrite' });
-    if (permission !== 'granted') {
-      throw new Error('Folder access was not granted.');
-    }
-    await gptWatermarkFolderStorage.storeFolder(folder);
-    await chrome.storage.local.set({
-      sharedDownloadFolderName: folder.name,
-      sharedFolderRevision: Date.now(),
-    });
-    updateFolderSettings(folder.name);
-    showStatus('Save folder selected');
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') return;
-    showStatus(
-      error instanceof Error ? error.message : 'Could not select the save folder.',
-      true,
-    );
-  }
-});
-
-autoSaveButton.addEventListener('click', async () => {
-  const nextEnabled = !autoSaveEnabled;
-  try {
-    await chrome.storage.local.set({ autoSaveEnabled: nextEnabled });
-  } catch (error) {
-    showStatus(
-      error instanceof Error ? `Could not save auto-save setting: ${error.message}` : 'Could not save auto-save setting.',
-      true,
-    );
-  }
-});
-
 toggleButton.addEventListener('click', async () => {
   monitoring = !monitoring;
   updateToggle();
@@ -361,13 +325,6 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     );
     if (monitoring) void sendPendingImage();
   }
-  if (changes.sharedDownloadFolderName) {
-    updateFolderSettings(changes.sharedDownloadFolderName.newValue || '');
-  }
-  if (changes.autoSaveEnabled) {
-    autoSaveEnabled = changes.autoSaveEnabled.newValue === true;
-    updateFolderSettings(sharedFolderName);
-  }
 });
 
 checkButton.addEventListener('click', () => {
@@ -377,7 +334,46 @@ checkButton.addEventListener('click', () => {
     return;
   }
   showStatus('Checking…');
-  clipboardPort.postMessage({ type: 'check' });
+  void (async () => {
+    let timeout;
+    try {
+      const items = await Promise.race([
+        navigator.clipboard.read(),
+        new Promise((_, reject) => {
+          timeout = window.setTimeout(
+            () => reject(new Error('Clipboard check timed out. Try copying the image again.')),
+            5000,
+          );
+        }),
+      ]);
+      let image = null;
+      for (const item of items) {
+        const mime = item.types.find((type) => IMAGE_TYPES.has(type));
+        if (mime) {
+          image = await item.getType(mime);
+          break;
+        }
+      }
+      if (!image) {
+        showStatus('No supported image found. Copy an image and try again.');
+        return;
+      }
+      if (image.size > MAX_IMAGE_BYTES) {
+        showStatus('This image is over the 50 MB limit and was not sent.', true);
+        return;
+      }
+      queueClipboardImage(image, await signatureFor(image));
+    } catch (error) {
+      showStatus(
+        error instanceof Error
+          ? `Clipboard read failed: ${error.message}`
+          : 'Clipboard read failed. Try copying the image again.',
+        true,
+      );
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  })();
 });
 
 allowClipboardButton.addEventListener('click', async () => {
@@ -420,15 +416,11 @@ void chrome.storage.local
   .get([
     'lastProcessedClipboardSignature',
     'autoPasteEnabledV2',
-    'sharedDownloadFolderName',
-    'autoSaveEnabled',
   ])
   .then(async (saved) => {
     lastClipboardSignature = saved.lastProcessedClipboardSignature || '';
     monitoring = saved.autoPasteEnabledV2 !== false;
-    autoSaveEnabled = saved.autoSaveEnabled === true;
     updateToggle();
-    updateFolderSettings(saved.sharedDownloadFolderName || '');
     stateReady = true;
     clipboardPermissionGranted = await chrome.permissions.contains({
       permissions: ['clipboardRead'],

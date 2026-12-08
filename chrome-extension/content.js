@@ -6,7 +6,6 @@
   const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
   const transfers = new Map();
   const awaitingApp = new Map();
-  const folderSavePorts = new Map();
 
   function postExtensionMessage(type, details = {}) {
     window.postMessage(
@@ -15,144 +14,20 @@
     );
   }
 
-  function publishSharedSettings() {
+  function publishAutoPasteSetting() {
     void chrome.storage.local
-      .get([
-        'autoPasteEnabledV2',
-        'autoSaveEnabled',
-        'sharedDownloadFolderName',
-        'sharedFolderRevision',
-      ])
-      .then((settings) => {
+      .get('autoPasteEnabledV2')
+      .then(({ autoPasteEnabledV2 }) => {
         postExtensionMessage('clipboard-auto-paste-setting', {
-          enabled: settings.autoPasteEnabledV2 !== false,
-        });
-        postExtensionMessage('shared-settings', {
-          autoPasteEnabled: settings.autoPasteEnabledV2 !== false,
-          autoSaveEnabled: typeof settings.autoSaveEnabled === 'boolean'
-            ? settings.autoSaveEnabled
-            : null,
-          folderName: settings.sharedDownloadFolderName || null,
-          folderRevision: settings.sharedFolderRevision || null,
+          enabled: autoPasteEnabledV2 !== false,
         });
       })
-      .catch((error) => console.error('Could not read shared extension settings.', error));
-  }
-
-  function forwardFolderSaveMessage(message) {
-    if (typeof message.id !== 'string') return;
-    let port = folderSavePorts.get(message.id);
-    if (message.type === 'shared-folder-save-begin') {
-      if (port) {
-        postExtensionMessage('shared-folder-save-result', {
-          id: message.id,
-          ok: false,
-          message: 'A save with this ID is already in progress.',
-        });
-        return;
-      }
-
-      try {
-        port = chrome.runtime.connect({ name: 'shared-folder-save' });
-      } catch (error) {
-        postExtensionMessage('shared-folder-save-result', {
-          id: message.id,
-          ok: false,
-          message: error instanceof Error ? error.message : 'Could not connect to the extension.',
-        });
-        return;
-      }
-      folderSavePorts.set(message.id, port);
-      let completed = false;
-      port.onMessage.addListener((response) => {
-        if (response?.type !== 'shared-folder-save-result' || response.id !== message.id) return;
-        completed = true;
-        folderSavePorts.delete(message.id);
-        postExtensionMessage('shared-folder-save-result', response);
-        port.disconnect();
-      });
-      port.onDisconnect.addListener(() => {
-        const wasPending = folderSavePorts.delete(message.id);
-        if (!completed && wasPending) {
-          postExtensionMessage('shared-folder-save-result', {
-            id: message.id,
-            ok: false,
-            message: 'The extension disconnected before saving the image.',
-          });
-        }
-      });
-    }
-
-    if (!port) {
-      postExtensionMessage('shared-folder-save-result', {
-        id: message.id,
-        ok: false,
-        message: 'Image save request was not initialized.',
-      });
-      return;
-    }
-
-    const type = message.type.replace('shared-folder-save-', '');
-    const forwarded = { ...message, type };
-    try {
-      port.postMessage(forwarded);
-    } catch (error) {
-      folderSavePorts.delete(message.id);
-      port.disconnect();
-      postExtensionMessage('shared-folder-save-result', {
-        id: message.id,
-        ok: false,
-        message: error instanceof Error ? error.message : 'Could not send the image to the extension.',
-      });
-    }
+      .catch((error) => console.error('Could not read the auto-paste setting.', error));
   }
 
   window.addEventListener('message', (event) => {
     if (event.source !== window || event.origin !== location.origin) return;
     if (event.data?.source !== 'gpt-watermark-page') return;
-
-    if (event.data.type === 'request-shared-extension-state') {
-      publishSharedSettings();
-      return;
-    }
-    if (
-      event.data.type === 'shared-auto-save-setting' &&
-      typeof event.data.enabled === 'boolean'
-    ) {
-      void chrome.storage.local
-        .set({ autoSaveEnabled: event.data.enabled })
-        .catch((error) => console.error('Could not save auto-save preference.', error));
-      return;
-    }
-    if (
-      event.data.type === 'request-shared-folder-picker'
-    ) {
-      void chrome.runtime
-        .sendMessage({ type: 'request-shared-folder-picker' })
-        .then((response) => {
-          if (!response?.ok) {
-            postExtensionMessage('shared-folder-picker-status', {
-              message: response?.message || 'Open the extension panel to choose a folder.',
-            });
-          }
-        })
-        .catch((error) => {
-          postExtensionMessage('shared-folder-picker-status', {
-            message: error instanceof Error
-              ? `Could not contact the extension: ${error.message}`
-              : 'Could not contact the extension.',
-          });
-        });
-      return;
-    }
-    if (
-      event.data.type === 'shared-folder-save-begin' ||
-      event.data.type === 'shared-folder-save-chunk' ||
-      event.data.type === 'shared-folder-save-finish'
-    ) {
-      forwardFolderSaveMessage(event.data);
-      return;
-    }
 
     if (
       event.data?.type !== 'clipboard-image-accepted' &&
@@ -183,19 +58,12 @@
   });
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (
-      areaName !== 'local' ||
-      (!changes.autoPasteEnabledV2 &&
-        !changes.autoSaveEnabled &&
-        !changes.sharedDownloadFolderName &&
-        !changes.sharedFolderRevision)
-    ) {
-      return;
+    if (areaName === 'local' && changes.autoPasteEnabledV2) {
+      publishAutoPasteSetting();
     }
-    publishSharedSettings();
   });
 
-  publishSharedSettings();
+  publishAutoPasteSetting();
 
   chrome.runtime.onConnect.addListener((port) => {
     if (port.name !== 'gpt-watermark-clipboard') return;
