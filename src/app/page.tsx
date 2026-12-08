@@ -8,6 +8,7 @@ import {
   ArrowRight,
   Check,
   CircleHelp,
+  Clipboard,
   FileCheck2,
   FolderOpen,
   Info,
@@ -58,6 +59,7 @@ type DownloadStatus = { kind: 'success' | 'error'; message: string } | null;
 const ANONYMOUS_TRIAL_LIMIT = 3;
 const ANONYMOUS_TRIAL_STORAGE_KEY = 'gpt-watermark-clear-anonymous-trial-v1';
 const AUTO_SAVE_STORAGE_KEY = 'gpt-watermark-clear-auto-save-v1';
+const AUTO_PASTE_STORAGE_KEY = 'gpt-watermark-clear-auto-paste-v1';
 
 function readAnonymousTrialCount() {
   const storedCount = window.localStorage.getItem(ANONYMOUS_TRIAL_STORAGE_KEY);
@@ -84,6 +86,9 @@ function StudioApp() {
   const [downloadStatus, setDownloadStatus] = useState<DownloadStatus>(null);
   const [savingDownload, setSavingDownload] = useState(false);
   const [autoSaveEnabled, setAutoSaveEnabled] = useState(false);
+  const [autoPasteEnabled, setAutoPasteEnabled] = useState(false);
+  const [autoPastePreferenceLoaded, setAutoPastePreferenceLoaded] = useState(false);
+  const [autoPasteStatus, setAutoPasteStatus] = useState('');
   const [currentOutputSaved, setCurrentOutputSaved] = useState(false);
   const [renameInProgress, setRenameInProgress] = useState(false);
   const [trialUsed, setTrialUsed] = useState(0);
@@ -130,6 +135,13 @@ function StudioApp() {
         message: 'Auto-save preference could not be loaded from browser storage.',
       });
     }
+    try {
+      setAutoPasteEnabled(window.localStorage.getItem(AUTO_PASTE_STORAGE_KEY) === 'true');
+    } catch {
+      setAutoPasteStatus('Auto-paste preference could not be loaded from browser storage.');
+    } finally {
+      setAutoPastePreferenceLoaded(true);
+    }
     if (supportsDownloadFolder()) {
       getRememberedDownloadFolder()
         .then((folder) => {
@@ -140,6 +152,53 @@ function StudioApp() {
         });
     }
   }, []);
+
+  useEffect(() => {
+    if (!autoPastePreferenceLoaded) return;
+    window.postMessage(
+      {
+        source: 'gpt-watermark-page',
+        type: 'clipboard-auto-paste-setting',
+        enabled: autoPasteEnabled,
+      },
+      window.location.origin,
+    );
+  }, [autoPasteEnabled, autoPastePreferenceLoaded]);
+
+  useEffect(() => {
+    const handleExtensionSetting = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      if (
+        event.data?.source !== 'gpt-watermark-clipboard-extension' ||
+        event.data?.type !== 'clipboard-auto-paste-setting' ||
+        typeof event.data.enabled !== 'boolean'
+      ) {
+        return;
+      }
+
+      setAutoPasteEnabled(event.data.enabled);
+      try {
+        window.localStorage.setItem(AUTO_PASTE_STORAGE_KEY, String(event.data.enabled));
+        setAutoPasteStatus('');
+      } catch {
+        setAutoPasteStatus('Auto-paste changed for this session, but the preference could not be saved.');
+      }
+    };
+
+    window.addEventListener('message', handleExtensionSetting);
+    return () => window.removeEventListener('message', handleExtensionSetting);
+  }, []);
+
+  const handleToggleAutoPaste = () => {
+    const nextEnabled = !autoPasteEnabled;
+    setAutoPasteEnabled(nextEnabled);
+    try {
+      window.localStorage.setItem(AUTO_PASTE_STORAGE_KEY, String(nextEnabled));
+      setAutoPasteStatus('');
+    } catch {
+      setAutoPasteStatus('Auto-paste changed for this session, but the preference could not be saved.');
+    }
+  };
 
   const handleChooseDownloadFolder = async () => {
     setDownloadStatus(null);
@@ -681,6 +740,20 @@ function StudioApp() {
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
                       <button
                         type="button"
+                        onClick={handleToggleAutoPaste}
+                        aria-pressed={autoPasteEnabled}
+                        title="Automatically send newly copied images to the cleaner"
+                        className={`focus-ring inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                          autoPasteEnabled
+                            ? 'border-emerald-500 bg-emerald-600 text-white hover:bg-emerald-700'
+                            : 'border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-zinc-900 dark:text-emerald-300 dark:hover:bg-zinc-800'
+                        }`}
+                      >
+                        <Clipboard size={14} />
+                        Auto-paste {autoPasteEnabled ? 'On' : 'Off'}
+                      </button>
+                      <button
+                        type="button"
                         onClick={handleToggleAutoSave}
                         aria-pressed={autoSaveEnabled}
                         title={
@@ -707,6 +780,11 @@ function StudioApp() {
                       </button>
                     </div>
                   </div>
+                )}
+                {autoPasteStatus && (
+                  <p role="status" className="mb-3 text-xs text-amber-700 dark:text-amber-400">
+                    {autoPasteStatus}
+                  </p>
                 )}
                 {downloadStatus?.kind === 'error' && !cleaned && (
                   <p role="alert" className="mb-3 text-xs text-amber-700 dark:text-amber-400">
@@ -735,6 +813,7 @@ function StudioApp() {
                   </div>
                 ) : (
                   <FileDrop
+                    autoPasteEnabled={autoPasteEnabled}
                     onFiles={(files) => {
                       const nextFile = files[0];
                       if (nextFile) void handleFile(nextFile);

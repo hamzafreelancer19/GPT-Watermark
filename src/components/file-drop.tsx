@@ -7,11 +7,22 @@ import { preloadC2pa } from '@/lib/c2pa';
 interface FileDropProps {
   onFiles: (files: File[]) => void;
   busy: boolean;
+  autoPasteEnabled: boolean;
   busyLabel?: string;
   multiple?: boolean;
 }
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const AUTO_PASTE_SIGNATURE_STORAGE_KEY = 'gpt-watermark-clear-auto-paste-signature-v1';
+
+function readLastClipboardImage() {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(AUTO_PASTE_SIGNATURE_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
 
 function imageFiles(list: FileList | File[] | null | undefined) {
   return Array.from(list || []).filter(
@@ -19,16 +30,33 @@ function imageFiles(list: FileList | File[] | null | undefined) {
   );
 }
 
-export function FileDrop({ onFiles, busy, busyLabel, multiple = true }: FileDropProps) {
+export function FileDrop({
+  onFiles,
+  busy,
+  autoPasteEnabled,
+  busyLabel,
+  multiple = true,
+}: FileDropProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [clipboardUnavailable, setClipboardUnavailable] = useState(false);
+  const [clipboardHistoryUnavailable, setClipboardHistoryUnavailable] = useState(false);
   const latestOnFiles = useRef(onFiles);
-  const lastClipboardImage = useRef('');
+  const lastClipboardImage = useRef(readLastClipboardImage());
   const readingClipboard = useRef(false);
   const clipboardReadBlocked = useRef(false);
   const pendingClipboardFiles = useRef<File[] | null>(null);
   const pendingClipboardSignature = useRef('');
+
+  const rememberClipboardImage = (signature: string) => {
+    if (!signature) return;
+    lastClipboardImage.current = signature;
+    try {
+      window.localStorage.setItem(AUTO_PASTE_SIGNATURE_STORAGE_KEY, signature);
+    } catch {
+      setClipboardHistoryUnavailable(true);
+    }
+  };
 
   useEffect(() => {
     latestOnFiles.current = onFiles;
@@ -71,9 +99,32 @@ export function FileDrop({ onFiles, busy, busyLabel, multiple = true }: FileDrop
 
       const image = event.data.image;
       if (!IMAGE_TYPES.has(image.type)) return;
+      if (!autoPasteEnabled) {
+        window.postMessage(
+          {
+            source: 'gpt-watermark-page',
+            type: 'clipboard-image-ignored',
+            id: event.data.id,
+          },
+          window.location.origin,
+        );
+        return;
+      }
+
       const signature =
         typeof event.data.signature === 'string' ? event.data.signature : '';
-      if (signature) lastClipboardImage.current = signature;
+      if (signature && signature === lastClipboardImage.current) {
+        window.postMessage(
+          {
+            source: 'gpt-watermark-page',
+            type: 'clipboard-image-accepted',
+            id: event.data.id,
+          },
+          window.location.origin,
+        );
+        return;
+      }
+      if (signature) rememberClipboardImage(signature);
 
       const extension = image.type.split('/')[1].replace('jpeg', 'jpg');
       accept([new File([image], `clipboard-image.${extension}`, { type: image.type })]);
@@ -89,11 +140,12 @@ export function FileDrop({ onFiles, busy, busyLabel, multiple = true }: FileDrop
 
     window.addEventListener('message', handleExtensionImage);
     return () => window.removeEventListener('message', handleExtensionImage);
-  }, [busy, onFiles]);
+  }, [autoPasteEnabled, busy, onFiles]);
 
   useEffect(() => {
     const readClipboardImage = async () => {
       if (
+        !autoPasteEnabled ||
         readingClipboard.current ||
         clipboardReadBlocked.current ||
         document.visibilityState !== 'visible' ||
@@ -147,11 +199,11 @@ export function FileDrop({ onFiles, busy, busyLabel, multiple = true }: FileDrop
       }
 
       if (files.length && signature !== lastClipboardImage.current) {
+        rememberClipboardImage(signature);
         if (busy) {
           pendingClipboardFiles.current = files;
           pendingClipboardSignature.current = signature;
         } else {
-          lastClipboardImage.current = signature;
           preloadC2pa();
           latestOnFiles.current(files);
         }
@@ -173,7 +225,7 @@ export function FileDrop({ onFiles, busy, busyLabel, multiple = true }: FileDrop
       window.removeEventListener('focus', handleFocus);
       navigator.clipboard?.removeEventListener('clipboardchange', handleClipboardChange);
     };
-  }, [busy]);
+  }, [autoPasteEnabled, busy]);
 
   // Global clipboard paste listener
   useEffect(() => {
@@ -271,6 +323,11 @@ export function FileDrop({ onFiles, busy, busyLabel, multiple = true }: FileDrop
       {clipboardUnavailable && !busy && (
         <p role="status" className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
           Allow clipboard access for auto-detection, or use Ctrl+V.
+        </p>
+      )}
+      {clipboardHistoryUnavailable && !busy && (
+        <p role="status" className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
+          Duplicate prevention is unavailable because browser storage is blocked.
         </p>
       )}
 

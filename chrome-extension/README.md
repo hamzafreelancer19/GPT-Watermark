@@ -10,10 +10,10 @@ This Manifest V3 Chrome extension opens a side panel that reads supported clipbo
 4. Open GPT Watermark Clear in a tab and sign in.
 5. Click the extension icon to open the side panel, then copy an image.
 
-Chrome shows the extension's clipboard permission during installation. The side panel can be paused at any time. Every new copied image is automatically processed and may use a free-trial image or watermark credits.
+Chrome shows the extension's clipboard permission during installation. Turn **Auto-paste On** in the cleaner or resume monitoring in the side panel to enable clipboard processing. Both controls stay in sync. Every new copied image is automatically processed and may use a free-trial image or watermark credits. The cleaner remembers the last clipboard image, so refreshing the page will not automatically process that same image again.
 
 ## Package
 
 Run `.\scripts\package-extension.ps1` from the repository root to regenerate the website download at `public/downloads/gpt-watermark-chrome-extension.zip`.
 
-The manifest grants host access only to the default production site and local development site. Update `manifest.json` if the production origin changes.
+The manifest grants host access to `https://gpt-watermark.vercel.app/` and local development. Update `manifest.json` if the production origin changes. After installing an updated ZIP, reload the extension in `chrome://extensions` and refresh the cleaner tab.

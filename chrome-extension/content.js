@@ -10,16 +10,44 @@
   window.addEventListener('message', (event) => {
     if (event.source !== window || event.origin !== location.origin) return;
     if (event.data?.source !== 'gpt-watermark-page') return;
-    if (event.data?.type !== 'clipboard-image-accepted') return;
+    if (
+      event.data?.type !== 'clipboard-image-accepted' &&
+      event.data?.type !== 'clipboard-image-ignored'
+    ) {
+      if (
+        event.data?.type === 'clipboard-auto-paste-setting' &&
+        typeof event.data.enabled === 'boolean'
+      ) {
+        void chrome.storage.local
+          .set({ autoPasteEnabled: event.data.enabled })
+          .catch((error) => console.error('Could not save auto-paste preference.', error));
+      }
+      return;
+    }
 
     const port = awaitingApp.get(event.data.id);
     if (!port) return;
     awaitingApp.delete(event.data.id);
     try {
-      port.postMessage({ type: 'received', id: event.data.id });
+      port.postMessage({
+        type: event.data.type === 'clipboard-image-accepted' ? 'received' : 'ignored',
+        id: event.data.id,
+      });
     } catch (error) {
       console.error('Could not acknowledge the clipboard image.', error);
     }
+  });
+
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== 'local' || !changes.autoPasteEnabled) return;
+    window.postMessage(
+      {
+        source: 'gpt-watermark-clipboard-extension',
+        type: 'clipboard-auto-paste-setting',
+        enabled: changes.autoPasteEnabled.newValue === true,
+      },
+      location.origin,
+    );
   });
 
   chrome.runtime.onConnect.addListener((port) => {

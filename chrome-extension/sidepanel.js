@@ -10,7 +10,7 @@ const statusElement = document.getElementById('status');
 const toggleButton = document.getElementById('toggle');
 const checkButton = document.getElementById('check');
 
-let monitoring = true;
+let monitoring = false;
 let readingClipboard = false;
 let stateReady = false;
 let lastClipboardSignature = '';
@@ -20,6 +20,10 @@ let retryAfter = 0;
 function showStatus(message, isError = false) {
   statusElement.textContent = message;
   statusElement.classList.toggle('error', isError);
+}
+
+function updateToggle() {
+  toggleButton.textContent = monitoring ? 'Pause monitoring' : 'Resume monitoring';
 }
 
 function extensionForMime(mime) {
@@ -83,6 +87,7 @@ async function sendImage(image, signature) {
   const transferId = crypto.randomUUID();
   const port = chrome.tabs.connect(tab.id, { name: 'gpt-watermark-clipboard' });
   try {
+    let outcome = 'received';
     await new Promise((resolve, reject) => {
       const timeout = window.setTimeout(
         () => reject(new Error('The cleaner page did not confirm the image. Make sure its upload area is ready.')),
@@ -101,6 +106,10 @@ async function sendImage(image, signature) {
       port.onMessage.addListener((message) => {
         if (message?.id !== transferId) return;
         if (message.type === 'received') finish();
+        if (message.type === 'ignored') {
+          outcome = 'ignored';
+          finish();
+        }
         if (message.type === 'error') finish(new Error(message.message || 'Image transfer failed.'));
       });
       port.onDisconnect.addListener(() => {
@@ -133,7 +142,7 @@ async function sendImage(image, signature) {
         }
       })();
     });
-    return true;
+    return outcome;
   } finally {
     port.disconnect();
   }
@@ -174,6 +183,11 @@ async function pollClipboard(force = false) {
 
     showStatus('Sending copied image to GPT Watermark Clear…');
     const sent = await sendImage(pendingImage.image, pendingImage.signature);
+    if (sent === 'ignored') {
+      retryAfter = Date.now() + 1000;
+      showStatus('Waiting for auto-paste to turn on in the cleaner tab.');
+      return;
+    }
     if (sent) {
       const processedSignature = pendingImage.signature;
       pendingImage = null;
@@ -206,9 +220,32 @@ async function pollClipboard(force = false) {
   }
 }
 
-toggleButton.addEventListener('click', () => {
+toggleButton.addEventListener('click', async () => {
   monitoring = !monitoring;
-  toggleButton.textContent = monitoring ? 'Pause monitoring' : 'Resume monitoring';
+  updateToggle();
+  try {
+    await chrome.storage.local.set({ autoPasteEnabled: monitoring });
+  } catch (error) {
+    showStatus(
+      error instanceof Error
+        ? `Could not save auto-paste preference: ${error.message}`
+        : 'Could not save auto-paste preference.',
+      true,
+    );
+    return;
+  }
+  showStatus(
+    monitoring
+      ? 'Monitoring clipboard. Copy an image to send it to the open cleaner tab.'
+      : 'Clipboard monitoring is paused.',
+  );
+  if (monitoring) void pollClipboard();
+});
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local' || !changes.autoPasteEnabled) return;
+  monitoring = changes.autoPasteEnabled.newValue === true;
+  updateToggle();
   showStatus(
     monitoring
       ? 'Monitoring clipboard. Copy an image to send it to the open cleaner tab.'
@@ -220,9 +257,11 @@ toggleButton.addEventListener('click', () => {
 checkButton.addEventListener('click', () => void pollClipboard(true));
 
 void chrome.storage.local
-  .get('lastProcessedClipboardSignature')
+  .get(['lastProcessedClipboardSignature', 'autoPasteEnabled'])
   .then((saved) => {
     lastClipboardSignature = saved.lastProcessedClipboardSignature || '';
+    monitoring = saved.autoPasteEnabled === true;
+    updateToggle();
     stateReady = true;
     void pollClipboard();
   })
