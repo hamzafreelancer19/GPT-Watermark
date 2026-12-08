@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createSessionToken, sessionCookieOptions } from '@/lib/auth';
-import { authenticate, listUsers, logActivity } from '@/lib/store';
+import { authenticate, hasEnvAdminCredentials, listUsers, logActivity } from '@/lib/store';
 
 export const runtime = 'nodejs';
 
@@ -42,8 +42,12 @@ function clearFailures(ip: string) {
 
 export async function POST(request: Request) {
   const authSecret = process.env.AUTH_SECRET || '';
+  if (authSecret.length < 32) {
+    return NextResponse.json({ error: 'Sign-in is not configured on the server.' }, { status: 500 });
+  }
 
-  if (authSecret.length < 32 || !(await listUsers()).length) {
+  const users = await listUsers();
+  if (!users.length && !hasEnvAdminCredentials()) {
     return NextResponse.json({ error: 'Sign-in is not configured on the server.' }, { status: 500 });
   }
 

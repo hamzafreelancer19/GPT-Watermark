@@ -11,6 +11,7 @@ import {
 import { DEFAULT_CREDIT_PLANS, REFERRAL_REWARD_CREDITS, type CreditPlan } from '@/lib/pricing';
 import { hashPassword, secretsMatch, verifyPassword } from '@/lib/password';
 import {
+  isSupabaseStoreConfigured,
   readSupabasePaymentQr,
   readSupabaseStore,
   saveSupabasePaymentQr,
@@ -569,62 +570,82 @@ function envUserId(username: string) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-function addEnvAdmin(store: Store, username: string, password: string, displayName: string) {
-  if (!username || !password) return false;
-  store.deletedUsers = store.deletedUsers.filter((name) => name !== username.toLowerCase());
-  const existing = store.users.find((user) => user.username.toLowerCase() === username.toLowerCase());
-  if (existing) {
-    const stableId = envUserId(username);
-    let changed = false;
-    if (existing.id !== stableId) {
-      existing.id = stableId;
-      changed = true;
-    }
-    if (existing.role !== 'admin' || existing.disabled) {
-      existing.role = 'admin';
-      existing.disabled = false;
-      changed = true;
-    }
-    if (changed) existing.updatedAt = Date.now();
-    return changed;
-  }
-  store.users.push({
-    id: envUserId(username),
-    username,
-    displayName,
-    passwordHash: hashPassword(password),
+type EnvAdminAccount = {
+  username: string;
+  password: string;
+  displayName: string;
+};
+
+function envAdminAccounts(): EnvAdminAccount[] {
+  return [
+    {
+      username: process.env.AUTH_USERNAME || '',
+      password: process.env.AUTH_PASSWORD || '',
+      displayName: process.env.AUTH_USERNAME || 'Admin',
+    },
+    {
+      username: process.env.ADMIN_USERNAME || 'admin',
+      password: process.env.ADMIN_PASSWORD || '',
+      displayName: 'Admin',
+    },
+  ].filter((account) => account.username && account.password);
+}
+
+function envAdminForUsername(username: string) {
+  return envAdminAccounts().find(
+    (account) => account.username.toLowerCase() === username.toLowerCase(),
+  );
+}
+
+function envAdminForCredentials(username: string, password: string) {
+  return envAdminAccounts().find(
+    (account) =>
+      secretsMatch(username, account.username) &&
+      secretsMatch(password, account.password),
+  );
+}
+
+function environmentAdminUser(account: EnvAdminAccount): StudioUser {
+  const now = Date.now();
+  const id = envUserId(account.username);
+  return {
+    id,
+    username: account.username,
+    displayName: account.displayName,
+    passwordHash: '',
     role: 'admin',
     disabled: false,
     tools: defaultUserTools(),
     dailyCreditsRemaining: DAILY_CREDIT_ALLOWANCE,
-    dailyCreditsDate: utcDate(),
+    dailyCreditsDate: utcDate(now),
     dailyCreditsPolicyVersion: DAILY_CREDIT_POLICY_VERSION,
     bonusCredits: 0,
-    unlimitedCredits: false,
-    updatedAt: Date.now(),
-    referralCode: uniqueReferralCode(new Set(store.users.map((user) => user.referralCode)), envUserId(username)),
+    unlimitedCredits: true,
+    updatedAt: now,
+    referralCode: referralCodeFor(id),
     referredBy: null,
     referralRewardedAt: null,
-    createdAt: Date.now(),
+    createdAt: now,
     lastLoginAt: null,
-  });
-  return true;
+  };
 }
 
-function seed(store: Store) {
-  const primary = addEnvAdmin(
-    store,
-    process.env.AUTH_USERNAME || '',
-    process.env.AUTH_PASSWORD || '',
-    process.env.AUTH_USERNAME || 'Admin',
+function removeEnvironmentAdmins(store: Store) {
+  const configuredNames = new Set(
+    envAdminAccounts().map((account) => account.username.toLowerCase()),
   );
-  const detected = addEnvAdmin(
-    store,
-    process.env.ADMIN_USERNAME || 'admin',
-    process.env.ADMIN_PASSWORD || '',
-    'Admin',
+  const remaining = store.users.filter(
+    (user) =>
+      !configuredNames.has(user.username.toLowerCase()) &&
+      user.id !== envUserId(user.username),
   );
-  return primary || detected;
+  const removed = remaining.length !== store.users.length;
+  if (removed) store.users = remaining;
+  return removed;
+}
+
+export function hasEnvAdminCredentials() {
+  return envAdminAccounts().length > 0;
 }
 
 let memory: Store | null = null;
@@ -646,8 +667,11 @@ function updateStore<T>(mutator: (store: Store) => T): Promise<T> {
   const run = chain.then(async () => {
     let store = absorb(memory || emptyStore(), readStoredFile());
     store = absorb(store, await readDirCookie());
-    store = absorb(store, await readSupabaseStore(normalize));
-    const changedBySeed = seed(store);
+    store = absorb(
+      store,
+      await readSupabaseStore(normalize, hasEnvAdminCredentials()),
+    );
+    const changedByCleanup = removeEnvironmentAdmins(store);
     const before = JSON.stringify({
       users: store.users,
       settings: store.settings,
@@ -665,10 +689,13 @@ function updateStore<T>(mutator: (store: Store) => T): Promise<T> {
       plans: store.plans,
       deletedUsers: store.deletedUsers,
     });
-    if (changedBySeed || before !== after) store.revision = Date.now();
+    if (changedByCleanup || before !== after) store.revision = Date.now();
     memory = store;
     save(store);
-    await writeSupabaseStore(store);
+    const databaseSaved = await writeSupabaseStore(store, changedByCleanup);
+    if (changedByCleanup && isSupabaseStoreConfigured() && !databaseSaved) {
+      throw new Error('Could not remove the environment-backed admin account from the database.');
+    }
     if (store.revision) await writeDirCookie(store);
   });
   chain = run.then(
@@ -688,8 +715,14 @@ export function toPublicUser(user: StudioUser): PublicUser {
   };
 }
 
-export function findUser(session: Pick<SessionPayload, 'uid' | 'sub'>) {
+export function findUser(session: Pick<SessionPayload, 'uid' | 'sub' | 'role'>) {
   return updateStore((store) => {
+    const envAdmin = envAdminForUsername(session.sub);
+    if (envAdmin) {
+      return session.role === 'admin'
+        ? toPublicUser(environmentAdminUser(envAdmin))
+        : null;
+    }
     const byName = store.users.find((item) => item.username.toLowerCase() === session.sub.toLowerCase());
     const byId = session.uid ? store.users.find((item) => item.id === session.uid) : undefined;
     const user = byId || byName;
@@ -697,28 +730,21 @@ export function findUser(session: Pick<SessionPayload, 'uid' | 'sub'>) {
   });
 }
 
-function envLogin(username: string, password: string, expectedUser: string, expectedPassword: string) {
-  return Boolean(
-    expectedUser &&
-      expectedPassword &&
-      secretsMatch(username, expectedUser) &&
-      secretsMatch(password, expectedPassword),
-  );
-}
-
 export async function authenticate(username: string, password: string) {
-  const envMatch = envLogin(username, password, process.env.AUTH_USERNAME || '', process.env.AUTH_PASSWORD || '');
-  const adminMatch = envLogin(username, password, process.env.ADMIN_USERNAME || 'admin', process.env.ADMIN_PASSWORD || '');
-  const recovery = envMatch || adminMatch;
+  const envAdmin = envAdminForCredentials(username, password);
+  if (envAdmin) {
+    return updateStore(() => {
+      const user = environmentAdminUser(envAdmin);
+      user.lastLoginAt = Date.now();
+      user.updatedAt = user.lastLoginAt;
+      return toPublicUser(user);
+    });
+  }
 
   return updateStore((store) => {
     const user = store.users.find((item) => item.username.toLowerCase() === username.toLowerCase());
     if (!user) return null;
-    const passwordOk = verifyPassword(password, user.passwordHash) || recovery;
-    if (!passwordOk) return null;
-    if (user.disabled && !recovery) return null;
-    if (adminMatch || user.role === 'admin') user.role = 'admin';
-    if (user.disabled && recovery) user.disabled = false;
+    if (!verifyPassword(password, user.passwordHash) || user.disabled) return null;
     user.lastLoginAt = Date.now();
     user.updatedAt = user.lastLoginAt;
     return toPublicUser(user);
@@ -751,6 +777,11 @@ export function createStudioUser(input: {
     input.tools === undefined ? defaultUserTools() : readUserTools(input.tools);
 
   return updateStore((store) => {
+    if (envAdminAccounts().some(
+      (account) => account.username.toLowerCase() === username.toLowerCase(),
+    )) {
+      throw new Error('That username is reserved for the environment-backed admin account.');
+    }
     if (store.users.some((user) => user.username.toLowerCase() === username.toLowerCase())) {
       throw new Error('That username is already in use.');
     }
@@ -925,6 +956,9 @@ export function updateOwnProfile(
     newPassword?: string;
   },
 ) {
+  if (envAdminAccounts().some((account) => envUserId(account.username) === id)) {
+    throw new Error('Manage this admin account in the server environment variables.');
+  }
   const displayName = patch.displayName?.trim();
   if (patch.displayName !== undefined && (!displayName || displayName.length > 60)) {
     throw new Error('Display name must be 1–60 characters.');
@@ -956,7 +990,13 @@ export function updateOwnProfile(
 }
 
 function adminCount(store: Store, exceptId?: string) {
-  return store.users.filter((user) => user.role === 'admin' && !user.disabled && user.id !== exceptId).length;
+  const databaseAdmins = store.users.filter(
+    (user) => user.role === 'admin' && !user.disabled && user.id !== exceptId,
+  ).length;
+  const environmentAdmins = new Set(
+    envAdminAccounts().map((account) => account.username.toLowerCase()),
+  ).size;
+  return databaseAdmins + environmentAdmins;
 }
 
 export function updateStudioUser(
@@ -1458,7 +1498,9 @@ export function overview() {
       stats: {
         users: store.users.length,
         active: store.users.filter((user) => !user.disabled).length,
-        admins: store.users.filter((user) => user.role === 'admin' && !user.disabled).length,
+        admins:
+          store.users.filter((user) => user.role === 'admin' && !user.disabled).length +
+          new Set(envAdminAccounts().map((account) => account.username.toLowerCase())).size,
         events24h: recent.length,
         logins24h: recent.filter((item) => item.action === 'login').length,
         watermark: count('watermark'),

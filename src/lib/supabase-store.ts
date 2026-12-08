@@ -4,13 +4,22 @@ type StoreLike = {
   revision?: number;
 };
 
-function adminClient() {
+function supabaseCredentials() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const key =
     process.env.SUPABASE_SECRET_KEY?.trim() ||
     process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !key) return null;
-  return createClient(url, key, {
+  return url && key ? { url, key } : null;
+}
+
+export function isSupabaseStoreConfigured() {
+  return supabaseCredentials() !== null;
+}
+
+function adminClient() {
+  const credentials = supabaseCredentials();
+  if (!credentials) return null;
+  return createClient(credentials.url, credentials.key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
@@ -61,6 +70,7 @@ export async function readSupabasePaymentQr(
 
 export async function readSupabaseStore<T extends StoreLike>(
   normalize: (value: T) => T,
+  strict = false,
 ): Promise<T | null> {
   const supabase = adminClient();
   if (!supabase) return null;
@@ -70,14 +80,19 @@ export async function readSupabaseStore<T extends StoreLike>(
       .select('state')
       .eq('id', 'main')
       .maybeSingle();
-    if (error || !data?.state) return null;
+    if (error) throw new Error(`Could not read the app database: ${error.message}`);
+    if (!data?.state) return null;
     return normalize(data.state as T);
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return null;
   }
 }
 
-export async function writeSupabaseStore(store: StoreLike & Record<string, unknown>) {
+export async function writeSupabaseStore(
+  store: StoreLike & Record<string, unknown>,
+  strict = false,
+) {
   const supabase = adminClient();
   if (!supabase) return false;
   try {
@@ -89,8 +104,10 @@ export async function writeSupabaseStore(store: StoreLike & Record<string, unkno
       },
       { onConflict: 'id' },
     );
-    return !error;
-  } catch {
+    if (error) throw new Error(`Could not save the app database: ${error.message}`);
+    return true;
+  } catch (error) {
+    if (strict) throw error;
     return false;
   }
 }

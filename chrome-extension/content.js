@@ -19,7 +19,7 @@
         typeof event.data.enabled === 'boolean'
       ) {
         void chrome.storage.local
-          .set({ autoPasteEnabled: event.data.enabled })
+          .set({ autoPasteEnabledV2: event.data.enabled })
           .catch((error) => console.error('Could not save auto-paste preference.', error));
       }
       return;
@@ -39,12 +39,12 @@
   });
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== 'local' || !changes.autoPasteEnabled) return;
+    if (areaName !== 'local' || !changes.autoPasteEnabledV2) return;
     window.postMessage(
       {
         source: 'gpt-watermark-clipboard-extension',
         type: 'clipboard-auto-paste-setting',
-        enabled: changes.autoPasteEnabled.newValue === true,
+        enabled: changes.autoPasteEnabledV2.newValue === true,
       },
       location.origin,
     );

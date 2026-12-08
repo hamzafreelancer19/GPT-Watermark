@@ -10,7 +10,7 @@ const statusElement = document.getElementById('status');
 const toggleButton = document.getElementById('toggle');
 const checkButton = document.getElementById('check');
 
-let monitoring = false;
+let monitoring = true;
 let readingClipboard = false;
 let stateReady = false;
 let lastClipboardSignature = '';
@@ -224,7 +224,7 @@ toggleButton.addEventListener('click', async () => {
   monitoring = !monitoring;
   updateToggle();
   try {
-    await chrome.storage.local.set({ autoPasteEnabled: monitoring });
+    await chrome.storage.local.set({ autoPasteEnabledV2: monitoring });
   } catch (error) {
     showStatus(
       error instanceof Error
@@ -243,8 +243,8 @@ toggleButton.addEventListener('click', async () => {
 });
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName !== 'local' || !changes.autoPasteEnabled) return;
-  monitoring = changes.autoPasteEnabled.newValue === true;
+  if (areaName !== 'local' || !changes.autoPasteEnabledV2) return;
+  monitoring = changes.autoPasteEnabledV2.newValue === true;
   updateToggle();
   showStatus(
     monitoring
@@ -257,10 +257,10 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 checkButton.addEventListener('click', () => void pollClipboard(true));
 
 void chrome.storage.local
-  .get(['lastProcessedClipboardSignature', 'autoPasteEnabled'])
+  .get(['lastProcessedClipboardSignature', 'autoPasteEnabledV2'])
   .then((saved) => {
     lastClipboardSignature = saved.lastProcessedClipboardSignature || '';
-    monitoring = saved.autoPasteEnabled === true;
+    monitoring = saved.autoPasteEnabledV2 !== false;
     updateToggle();
     stateReady = true;
     void pollClipboard();

@@ -59,7 +59,7 @@ type DownloadStatus = { kind: 'success' | 'error'; message: string } | null;
 const ANONYMOUS_TRIAL_LIMIT = 3;
 const ANONYMOUS_TRIAL_STORAGE_KEY = 'gpt-watermark-clear-anonymous-trial-v1';
 const AUTO_SAVE_STORAGE_KEY = 'gpt-watermark-clear-auto-save-v1';
-const AUTO_PASTE_STORAGE_KEY = 'gpt-watermark-clear-auto-paste-v1';
+const AUTO_PASTE_STORAGE_KEY = 'gpt-watermark-clear-auto-paste-v2';
 
 function readAnonymousTrialCount() {
   const storedCount = window.localStorage.getItem(ANONYMOUS_TRIAL_STORAGE_KEY);
@@ -136,8 +136,9 @@ function StudioApp() {
       });
     }
     try {
-      setAutoPasteEnabled(window.localStorage.getItem(AUTO_PASTE_STORAGE_KEY) === 'true');
+      setAutoPasteEnabled(window.localStorage.getItem(AUTO_PASTE_STORAGE_KEY) !== 'false');
     } catch {
+      setAutoPasteEnabled(true);
       setAutoPasteStatus('Auto-paste preference could not be loaded from browser storage.');
     } finally {
       setAutoPastePreferenceLoaded(true);
