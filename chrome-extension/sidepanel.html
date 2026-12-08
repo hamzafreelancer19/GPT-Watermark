@@ -8,26 +8,25 @@
   </head>
   <body>
     <main>
-      <div class="brand-mark" aria-hidden="true">GW</div>
-      <p class="eyebrow">CHROME SIDE PANEL</p>
-      <h1>Clipboard helper</h1>
-      <p class="intro">Copy an image in ChatGPT. It will be sent to your open GPT Watermark Clear tab automatically.</p>
+      <header>
+        <div class="brand-mark" aria-hidden="true">GW</div>
+        <h1>Clipboard helper</h1>
+      </header>
 
       <div id="status" class="status" role="status" aria-live="polite">
-        Starting clipboard monitor…
+        Starting…
       </div>
 
-      <button id="toggle" type="button">Pause monitoring</button>
-      <button id="check" class="secondary" type="button">Check clipboard now</button>
+      <button id="toggle" type="button">Pause</button>
+      <button id="check" class="secondary" type="button">Check now</button>
 
-      <section class="notice">
-        <strong>Before you copy</strong>
-        <p>Keep GPT Watermark Clear open in another tab and sign in there. Any supported image copied while monitoring is on is sent only to that tab; the extension does not upload image data to a server.</p>
-      </section>
-
-      <p class="privacy">Monitoring runs only while this side panel is open. Each new copied image is processed automatically and may use watermark credits or a free-trial image. Pause monitoring at any time.</p>
-      <a href="https://gpt-watermark.vercel.app/" target="_blank" rel="noreferrer">Open GPT Watermark Clear</a>
+      <div class="folder-settings">
+        <p id="folder-name">No save folder selected</p>
+        <button id="choose-folder" class="secondary" type="button">Choose folder</button>
+        <button id="auto-save" class="secondary" type="button" aria-pressed="false">Auto-save Off</button>
+      </div>
     </main>
+    <script src="folder-storage.js"></script>
     <script src="sidepanel.js"></script>
   </body>
 </html>

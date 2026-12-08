@@ -9,13 +9,19 @@ const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 const statusElement = document.getElementById('status');
 const toggleButton = document.getElementById('toggle');
 const checkButton = document.getElementById('check');
+const folderNameElement = document.getElementById('folder-name');
+const chooseFolderButton = document.getElementById('choose-folder');
+const autoSaveButton = document.getElementById('auto-save');
 
 let monitoring = true;
-let readingClipboard = false;
 let stateReady = false;
 let lastClipboardSignature = '';
 let pendingImage = null;
+let sendingImage = false;
 let retryAfter = 0;
+let activeTransfer = null;
+let autoSaveEnabled = false;
+let sharedFolderName = '';
 
 function showStatus(message, isError = false) {
   statusElement.textContent = message;
@@ -23,25 +29,18 @@ function showStatus(message, isError = false) {
 }
 
 function updateToggle() {
-  toggleButton.textContent = monitoring ? 'Pause monitoring' : 'Resume monitoring';
+  toggleButton.textContent = monitoring ? 'Pause' : 'Resume';
+}
+
+function updateFolderSettings(folderName) {
+  sharedFolderName = folderName || '';
+  folderNameElement.textContent = sharedFolderName || 'No save folder selected';
+  autoSaveButton.textContent = `Auto-save ${autoSaveEnabled ? 'On' : 'Off'}`;
+  autoSaveButton.setAttribute('aria-pressed', String(autoSaveEnabled));
 }
 
 function extensionForMime(mime) {
   return mime === 'image/jpeg' ? 'jpg' : mime.split('/')[1];
-}
-
-async function signatureFor(image) {
-  const middle = Math.floor(image.size / 2);
-  const sample = new Blob([
-    image.slice(0, 4096),
-    image.slice(Math.max(0, middle - 2048), middle + 2048),
-    image.slice(-4096),
-  ]);
-  const digest = await crypto.subtle.digest('SHA-256', await sample.arrayBuffer());
-  const hex = Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, '0'),
-  ).join('');
-  return `${image.type}:${image.size}:${hex}`;
 }
 
 function bytesToBase64(bytes) {
@@ -67,7 +66,7 @@ async function findCleanerTab() {
 async function sendImage(image, signature) {
   const tab = await findCleanerTab();
   if (!tab?.id) {
-    showStatus('Open GPT Watermark Clear in another tab. The copied image will wait here.');
+    showStatus('Open the cleaner tab');
     return false;
   }
 
@@ -90,7 +89,7 @@ async function sendImage(image, signature) {
     let outcome = 'received';
     await new Promise((resolve, reject) => {
       const timeout = window.setTimeout(
-        () => reject(new Error('The cleaner page did not confirm the image. Make sure its upload area is ready.')),
+        () => reject(new Error('Cleaner tab did not respond')),
         30_000,
       );
       let settled = false;
@@ -113,7 +112,7 @@ async function sendImage(image, signature) {
         if (message.type === 'error') finish(new Error(message.message || 'Image transfer failed.'));
       });
       port.onDisconnect.addListener(() => {
-        finish(new Error('The cleaner tab closed before receiving the image.'));
+        finish(new Error('Cleaner tab closed'));
       });
 
       void (async () => {
@@ -148,77 +147,183 @@ async function sendImage(image, signature) {
   }
 }
 
-async function pollClipboard(force = false) {
-  if ((!monitoring && !force) || readingClipboard || !stateReady) return;
-  readingClipboard = true;
+async function sendPendingImage() {
+  if (!stateReady || sendingImage || !pendingImage || Date.now() < retryAfter) return;
+  sendingImage = true;
+  const imageToSend = pendingImage;
   try {
-    const items = await navigator.clipboard.read();
-    let image = null;
-    for (const item of items) {
-      const mime = item.types.find((type) => IMAGE_TYPES.has(type));
-      if (mime) {
-        image = await item.getType(mime);
-        break;
-      }
-    }
-
-    if (image) {
-      if (image.size > MAX_IMAGE_BYTES) {
-        showStatus('This image is over the 50 MB limit and was not sent.', true);
-        pendingImage = null;
-        return;
-      }
-      const signature = await signatureFor(image);
-      if (signature !== lastClipboardSignature) {
-        lastClipboardSignature = signature;
-        pendingImage = { image, signature };
-      }
-    }
-
-    if (!pendingImage) {
-      showStatus('Monitoring clipboard. Copy an image to send it to the open cleaner tab.');
-      return;
-    }
-    if (Date.now() < retryAfter) return;
-
-    showStatus('Sending copied image to GPT Watermark Clear…');
-    const sent = await sendImage(pendingImage.image, pendingImage.signature);
+    showStatus('Sending image…');
+    const sent = await sendImage(imageToSend.image, imageToSend.signature);
     if (sent === 'ignored') {
       retryAfter = Date.now() + 1000;
-      showStatus('Waiting for auto-paste to turn on in the cleaner tab.');
+      showStatus('Turn on auto-paste');
       return;
     }
-    if (sent) {
-      const processedSignature = pendingImage.signature;
-      pendingImage = null;
-      retryAfter = 0;
-      lastClipboardSignature = processedSignature;
-      showStatus('Image sent. The cleaner is processing it in the background tab.');
-      try {
-        await chrome.storage.local.set({
-          lastProcessedClipboardSignature: processedSignature,
-        });
-      } catch (error) {
-        showStatus(
-          error instanceof Error
-            ? `Image sent, but its clipboard state could not be saved: ${error.message}`
-            : 'Image sent, but its clipboard state could not be saved.',
-          true,
-        );
-      }
+    if (!sent) {
+      retryAfter = Date.now() + 1500;
+      return;
+    }
+
+    if (pendingImage === imageToSend) pendingImage = null;
+    retryAfter = 0;
+    lastClipboardSignature = imageToSend.signature;
+    showStatus('Image sent');
+    try {
+      await chrome.storage.local.set({
+        lastProcessedClipboardSignature: imageToSend.signature,
+      });
+    } catch (error) {
+      showStatus(
+        error instanceof Error
+          ? `Image sent, but its clipboard state could not be saved: ${error.message}`
+          : 'Image sent, but its clipboard state could not be saved.',
+        true,
+      );
     }
   } catch (error) {
     retryAfter = Date.now() + 5000;
     showStatus(
       error instanceof Error
-        ? `Clipboard access or transfer failed: ${error.message}`
-        : 'Clipboard access or transfer failed. Check the extension permissions.',
+        ? `Clipboard transfer failed: ${error.message}`
+        : 'Clipboard transfer failed.',
       true,
     );
   } finally {
-    readingClipboard = false;
+    sendingImage = false;
+    if (pendingImage && pendingImage !== imageToSend && Date.now() >= retryAfter) {
+      void sendPendingImage();
+    }
   }
 }
+
+function queueClipboardImage(image, signature) {
+  if (signature === lastClipboardSignature || signature === pendingImage?.signature) return;
+  pendingImage = { image, signature };
+  void sendPendingImage();
+}
+
+function decodeBase64(value) {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
+function handleClipboardMessage(message) {
+  if (message?.type === 'clipboard-error') {
+    showStatus(message.message || 'Background clipboard access failed.', true);
+    return;
+  }
+  if (message?.type === 'clipboard-empty') {
+    if (!pendingImage) showStatus('No image found');
+    return;
+  }
+
+  if (message?.type === 'image-begin') {
+    if (
+      typeof message.id !== 'string' ||
+      !IMAGE_TYPES.has(message.mime) ||
+      !Number.isSafeInteger(message.size) ||
+      message.size < 1 ||
+      message.size > MAX_IMAGE_BYTES ||
+      typeof message.signature !== 'string'
+    ) {
+      activeTransfer = null;
+      showStatus('Invalid image transfer', true);
+      return;
+    }
+    activeTransfer = {
+      id: message.id,
+      mime: message.mime,
+      signature: message.signature,
+      expectedSize: message.size,
+      receivedSize: 0,
+      parts: [],
+    };
+    return;
+  }
+
+  if (!activeTransfer || message?.id !== activeTransfer.id) return;
+  if (message.type === 'image-chunk') {
+    if (typeof message.data !== 'string' || message.data.length > 200_000) {
+      activeTransfer = null;
+      showStatus('Invalid image data', true);
+      return;
+    }
+    const bytes = decodeBase64(message.data);
+    activeTransfer.receivedSize += bytes.byteLength;
+    if (activeTransfer.receivedSize > activeTransfer.expectedSize) {
+      activeTransfer = null;
+      showStatus('Image size mismatch', true);
+      return;
+    }
+    activeTransfer.parts.push(bytes);
+    return;
+  }
+
+  if (message.type === 'image-finish') {
+    const transfer = activeTransfer;
+    activeTransfer = null;
+    if (transfer.receivedSize !== transfer.expectedSize) {
+      showStatus('Image transfer incomplete', true);
+      return;
+    }
+    queueClipboardImage(new Blob(transfer.parts, { type: transfer.mime }), transfer.signature);
+  }
+}
+
+const clipboardPort = chrome.runtime.connect({ name: 'clipboard-sidepanel' });
+clipboardPort.onMessage.addListener(handleClipboardMessage);
+clipboardPort.onMessage.addListener((message) => {
+  if (message?.type === 'folder-picker-request') {
+    showStatus('Choose a folder below');
+  }
+});
+
+chooseFolderButton.addEventListener('click', async () => {
+  if (typeof window.showDirectoryPicker !== 'function') {
+    showStatus('Folder selection is not supported in this browser.', true);
+    return;
+  }
+
+  try {
+    const folder = await window.showDirectoryPicker({ mode: 'readwrite' });
+    const currentPermission = await folder.queryPermission({ mode: 'readwrite' });
+    const permission = currentPermission === 'granted'
+      ? currentPermission
+      : await folder.requestPermission({ mode: 'readwrite' });
+    if (permission !== 'granted') {
+      throw new Error('Folder access was not granted.');
+    }
+    await gptWatermarkFolderStorage.storeFolder(folder);
+    await chrome.storage.local.set({
+      sharedDownloadFolderName: folder.name,
+      sharedFolderRevision: Date.now(),
+    });
+    updateFolderSettings(folder.name);
+    showStatus('Save folder selected');
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return;
+    showStatus(
+      error instanceof Error ? error.message : 'Could not select the save folder.',
+      true,
+    );
+  }
+});
+
+autoSaveButton.addEventListener('click', async () => {
+  const nextEnabled = !autoSaveEnabled;
+  try {
+    await chrome.storage.local.set({ autoSaveEnabled: nextEnabled });
+  } catch (error) {
+    showStatus(
+      error instanceof Error ? `Could not save auto-save setting: ${error.message}` : 'Could not save auto-save setting.',
+      true,
+    );
+  }
+});
 
 toggleButton.addEventListener('click', async () => {
   monitoring = !monitoring;
@@ -236,34 +341,54 @@ toggleButton.addEventListener('click', async () => {
   }
   showStatus(
     monitoring
-      ? 'Monitoring clipboard. Copy an image to send it to the open cleaner tab.'
-      : 'Clipboard monitoring is paused.',
+      ? 'Monitoring'
+      : 'Paused',
   );
-  if (monitoring) void pollClipboard();
+  if (monitoring) void sendPendingImage();
 });
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName !== 'local' || !changes.autoPasteEnabledV2) return;
-  monitoring = changes.autoPasteEnabledV2.newValue === true;
-  updateToggle();
-  showStatus(
-    monitoring
-      ? 'Monitoring clipboard. Copy an image to send it to the open cleaner tab.'
-      : 'Clipboard monitoring is paused.',
-  );
-  if (monitoring) void pollClipboard();
+  if (areaName !== 'local') return;
+  if (changes.autoPasteEnabledV2) {
+    monitoring = changes.autoPasteEnabledV2.newValue === true;
+    updateToggle();
+    showStatus(monitoring ? 'Monitoring' : 'Paused');
+    if (monitoring) void sendPendingImage();
+  }
+  if (changes.sharedDownloadFolderName) {
+    updateFolderSettings(changes.sharedDownloadFolderName.newValue || '');
+  }
+  if (changes.autoSaveEnabled) {
+    autoSaveEnabled = changes.autoSaveEnabled.newValue === true;
+    updateFolderSettings(sharedFolderName);
+  }
 });
 
-checkButton.addEventListener('click', () => void pollClipboard(true));
+checkButton.addEventListener('click', () => {
+  showStatus('Checking…');
+  clipboardPort.postMessage({ type: 'check' });
+});
 
 void chrome.storage.local
-  .get(['lastProcessedClipboardSignature', 'autoPasteEnabledV2'])
+  .get([
+    'lastProcessedClipboardSignature',
+    'autoPasteEnabledV2',
+    'sharedDownloadFolderName',
+    'autoSaveEnabled',
+  ])
   .then((saved) => {
     lastClipboardSignature = saved.lastProcessedClipboardSignature || '';
     monitoring = saved.autoPasteEnabledV2 !== false;
+    autoSaveEnabled = saved.autoSaveEnabled === true;
     updateToggle();
+    updateFolderSettings(saved.sharedDownloadFolderName || '');
     stateReady = true;
-    void pollClipboard();
+    showStatus(
+      monitoring
+        ? 'Monitoring'
+        : 'Paused',
+    );
+    clipboardPort.postMessage({ type: 'ready', enabled: monitoring });
   })
   .catch((error) => {
     showStatus(
@@ -274,4 +399,10 @@ void chrome.storage.local
     );
   });
 
-window.setInterval(() => void pollClipboard(), 1500);
+window.setInterval(() => {
+  clipboardPort.postMessage({ type: 'heartbeat' });
+}, 20_000);
+
+window.setInterval(() => {
+  if (monitoring && pendingImage) void sendPendingImage();
+}, 1500);

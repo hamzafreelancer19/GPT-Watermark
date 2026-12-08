@@ -52,6 +52,10 @@ import {
   getCachedProcessedImage,
   rememberProcessedImage,
 } from '@/lib/processed-image-cache';
+import {
+  requestSharedFolderSelection,
+  saveImageThroughExtension,
+} from '@/lib/extension-folder-bridge';
 import { useStudio } from '@/components/studio-gate';
 
 type DownloadStatus = { kind: 'success' | 'error'; message: string } | null;
@@ -83,6 +87,11 @@ function StudioApp() {
   const [showEducation, setShowEducation] = useState(false);
   const [canChooseDownloadFolder, setCanChooseDownloadFolder] = useState(false);
   const [downloadFolder, setDownloadFolder] = useState<FileSystemDirectoryHandle | null>(null);
+  const [sharedDownloadFolderName, setSharedDownloadFolderName] = useState<string | null>(null);
+  const [extensionAvailable, setExtensionAvailable] = useState(false);
+  const [folderBridgeReady, setFolderBridgeReady] = useState(false);
+  const [folderSelectionStatus, setFolderSelectionStatus] = useState('');
+  const [sharedFolderRevision, setSharedFolderRevision] = useState<number | null>(null);
   const [downloadStatus, setDownloadStatus] = useState<DownloadStatus>(null);
   const [savingDownload, setSavingDownload] = useState(false);
   const [autoSaveEnabled, setAutoSaveEnabled] = useState(false);
@@ -102,7 +111,11 @@ function StudioApp() {
   const trialResultUrlsRef = useRef<Set<string>>(new Set());
   const preCleanedResultRef = useRef<CleanedRasterResult | null>(null);
   const autoSaveStartedUrlRef = useRef<string | null>(null);
+  const autoSaveEnabledRef = useRef(false);
   const downloadLockRef = useRef(false);
+  const extensionAvailableRef = useRef(false);
+  const folderBridgeTimeoutRef = useRef<number | null>(null);
+  const sharedFolderRevisionRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!studio.ready) return;
@@ -128,7 +141,9 @@ function StudioApp() {
     preloadC2pa();
     setCanChooseDownloadFolder(supportsDownloadFolder());
     try {
-      setAutoSaveEnabled(window.localStorage.getItem(AUTO_SAVE_STORAGE_KEY) === 'true');
+      const savedAutoSave = window.localStorage.getItem(AUTO_SAVE_STORAGE_KEY) === 'true';
+      autoSaveEnabledRef.current = savedAutoSave;
+      setAutoSaveEnabled(savedAutoSave);
     } catch {
       setDownloadStatus({
         kind: 'error',
@@ -142,15 +157,6 @@ function StudioApp() {
       setAutoPasteStatus('Auto-paste preference could not be loaded from browser storage.');
     } finally {
       setAutoPastePreferenceLoaded(true);
-    }
-    if (supportsDownloadFolder()) {
-      getRememberedDownloadFolder()
-        .then((folder) => {
-          if (folder) setDownloadFolder(folder);
-        })
-        .catch(() => {
-          // A restored folder is optional; the user can select one again.
-        });
     }
   }, []);
 
@@ -167,27 +173,123 @@ function StudioApp() {
   }, [autoPasteEnabled, autoPastePreferenceLoaded]);
 
   useEffect(() => {
-    const handleExtensionSetting = (event: MessageEvent) => {
+    const handleExtensionMessage = (event: MessageEvent) => {
       if (event.source !== window || event.origin !== window.location.origin) return;
-      if (
-        event.data?.source !== 'gpt-watermark-clipboard-extension' ||
-        event.data?.type !== 'clipboard-auto-paste-setting' ||
-        typeof event.data.enabled !== 'boolean'
-      ) {
+      if (event.data?.source !== 'gpt-watermark-clipboard-extension') {
         return;
       }
 
-      setAutoPasteEnabled(event.data.enabled);
-      try {
-        window.localStorage.setItem(AUTO_PASTE_STORAGE_KEY, String(event.data.enabled));
-        setAutoPasteStatus('');
-      } catch {
-        setAutoPasteStatus('Auto-paste changed for this session, but the preference could not be saved.');
+      if (
+        event.data.type === 'clipboard-auto-paste-setting' &&
+        typeof event.data.enabled === 'boolean'
+      ) {
+        setAutoPasteEnabled(event.data.enabled);
+        try {
+          window.localStorage.setItem(AUTO_PASTE_STORAGE_KEY, String(event.data.enabled));
+          setAutoPasteStatus('');
+        } catch {
+          setAutoPasteStatus('Auto-paste changed for this session, but the preference could not be saved.');
+        }
+        return;
+      }
+
+      if (event.data.type === 'shared-settings') {
+        extensionAvailableRef.current = true;
+        setExtensionAvailable(true);
+        setCanChooseDownloadFolder(true);
+        setFolderBridgeReady(true);
+        setFolderSelectionStatus('');
+        const folderRevision = typeof event.data.folderRevision === 'number'
+          ? event.data.folderRevision
+          : null;
+        if (folderRevision !== sharedFolderRevisionRef.current) {
+          sharedFolderRevisionRef.current = folderRevision;
+          setSharedFolderRevision(folderRevision);
+          autoSaveStartedUrlRef.current = null;
+        }
+        if (folderBridgeTimeoutRef.current !== null) {
+          window.clearTimeout(folderBridgeTimeoutRef.current);
+          folderBridgeTimeoutRef.current = null;
+        }
+        setDownloadFolder(null);
+        setSharedDownloadFolderName(
+          typeof event.data.folderName === 'string' ? event.data.folderName : null,
+        );
+        if (typeof event.data.autoSaveEnabled === 'boolean') {
+          if (event.data.autoSaveEnabled && !autoSaveEnabledRef.current) {
+            autoSaveStartedUrlRef.current = null;
+          }
+          autoSaveEnabledRef.current = event.data.autoSaveEnabled;
+          setAutoSaveEnabled(event.data.autoSaveEnabled);
+          try {
+            window.localStorage.setItem(
+              AUTO_SAVE_STORAGE_KEY,
+              String(event.data.autoSaveEnabled),
+            );
+          } catch {
+            setDownloadStatus({
+              kind: 'error',
+              message: 'Auto-save setting could not be saved in browser storage.',
+            });
+          }
+        } else {
+          let websiteAutoSaveEnabled = false;
+          try {
+            websiteAutoSaveEnabled =
+              window.localStorage.getItem(AUTO_SAVE_STORAGE_KEY) === 'true';
+          } catch {
+            setDownloadStatus({
+              kind: 'error',
+              message: 'Auto-save preference could not be read from browser storage.',
+            });
+          }
+          window.postMessage(
+            {
+              source: 'gpt-watermark-page',
+              type: 'shared-auto-save-setting',
+              enabled: websiteAutoSaveEnabled,
+            },
+            window.location.origin,
+          );
+        }
+        if (typeof event.data.autoPasteEnabled === 'boolean') {
+          setAutoPasteEnabled(event.data.autoPasteEnabled);
+        }
+        return;
+      }
+
+      if (
+        event.data.type === 'shared-folder-picker-status' &&
+        typeof event.data.message === 'string'
+      ) {
+        setFolderSelectionStatus(event.data.message);
       }
     };
 
-    window.addEventListener('message', handleExtensionSetting);
-    return () => window.removeEventListener('message', handleExtensionSetting);
+    window.addEventListener('message', handleExtensionMessage);
+    window.postMessage(
+      { source: 'gpt-watermark-page', type: 'request-shared-extension-state' },
+      window.location.origin,
+    );
+    folderBridgeTimeoutRef.current = window.setTimeout(() => {
+      if (extensionAvailableRef.current) return;
+      setFolderBridgeReady(true);
+      if (supportsDownloadFolder()) {
+        getRememberedDownloadFolder()
+          .then((folder) => {
+            if (folder && !extensionAvailableRef.current) setDownloadFolder(folder);
+          })
+          .catch(() => {
+            // A restored folder is optional; the user can select one again.
+          });
+      }
+    }, 1500);
+    return () => {
+      window.removeEventListener('message', handleExtensionMessage);
+      if (folderBridgeTimeoutRef.current !== null) {
+        window.clearTimeout(folderBridgeTimeoutRef.current);
+      }
+    };
   }, []);
 
   const handleToggleAutoPaste = () => {
@@ -203,6 +305,13 @@ function StudioApp() {
 
   const handleChooseDownloadFolder = async () => {
     setDownloadStatus(null);
+    setFolderSelectionStatus('');
+    if (extensionAvailable) {
+      requestSharedFolderSelection();
+      setFolderSelectionStatus('Choose folder in the extension side panel.');
+      return;
+    }
+
     try {
       const folder = await pickDownloadFolder();
       try {
@@ -216,6 +325,7 @@ function StudioApp() {
           const permission = await folder.requestPermission({ mode: 'readwrite' });
           if (permission !== 'granted') {
             setDownloadFolder(folder);
+            autoSaveEnabledRef.current = false;
             setAutoSaveEnabled(false);
             window.localStorage.setItem(AUTO_SAVE_STORAGE_KEY, 'false');
             throw new Error('Folder permission was not granted. Auto-save has been turned off.');
@@ -233,11 +343,14 @@ function StudioApp() {
   };
 
   const handleDownload = async () => {
+    const hasSelectedFolder = extensionAvailable
+      ? Boolean(sharedDownloadFolderName)
+      : Boolean(downloadFolder);
     if (
       !studio.role ||
       !cleaned ||
       trialResultUrlsRef.current.has(cleaned.url) ||
-      !downloadFolder ||
+      !hasSelectedFolder ||
       downloadLockRef.current
     ) {
       return;
@@ -246,11 +359,21 @@ function StudioApp() {
     setSavingDownload(true);
     setDownloadStatus(null);
     try {
-      const fileName = await saveImageToFolder(downloadFolder, cleaned.blob, cleaned.name);
+      let saved: { fileName: string; folderName: string };
+      if (extensionAvailable) {
+        saved = await saveImageThroughExtension(cleaned.blob, cleaned.name);
+      } else if (downloadFolder) {
+        saved = {
+          fileName: await saveImageToFolder(downloadFolder, cleaned.blob, cleaned.name),
+          folderName: downloadFolder.name,
+        };
+      } else {
+        throw new Error('Choose a save folder first.');
+      }
       setCurrentOutputSaved(true);
       setDownloadStatus({
         kind: 'success',
-        message: `Saved ${fileName} to ${downloadFolder.name}.`,
+        message: `Saved ${saved.fileName} to ${saved.folderName}.`,
       });
     } catch (reason) {
       setDownloadStatus({
@@ -265,9 +388,14 @@ function StudioApp() {
 
   const handleToggleAutoSave = async () => {
     if (autoSaveEnabled) {
+      autoSaveEnabledRef.current = false;
       setAutoSaveEnabled(false);
       try {
         window.localStorage.setItem(AUTO_SAVE_STORAGE_KEY, 'false');
+        window.postMessage(
+          { source: 'gpt-watermark-page', type: 'shared-auto-save-setting', enabled: false },
+          window.location.origin,
+        );
         setDownloadStatus(null);
       } catch {
         setDownloadStatus({
@@ -279,7 +407,7 @@ function StudioApp() {
     }
 
     try {
-      if (downloadFolder) {
+      if (!extensionAvailable && downloadFolder) {
         const currentPermission = await downloadFolder.queryPermission?.({ mode: 'readwrite' });
         if (currentPermission !== 'granted' && downloadFolder.requestPermission) {
           const permission = await downloadFolder.requestPermission({ mode: 'readwrite' });
@@ -289,6 +417,12 @@ function StudioApp() {
         }
       }
       window.localStorage.setItem(AUTO_SAVE_STORAGE_KEY, 'true');
+      if (!autoSaveEnabledRef.current) autoSaveStartedUrlRef.current = null;
+      autoSaveEnabledRef.current = true;
+      window.postMessage(
+        { source: 'gpt-watermark-page', type: 'shared-auto-save-setting', enabled: true },
+        window.location.origin,
+      );
       setDownloadStatus(null);
       setAutoSaveEnabled(true);
     } catch (reason) {
@@ -624,12 +758,16 @@ function StudioApp() {
     : false;
   const canDownloadCurrent =
     Boolean(studio.role) || (isGuestTrial && isCurrentTrialOutput);
+  const selectedDownloadFolderName = extensionAvailable
+    ? sharedDownloadFolderName
+    : downloadFolder?.name || null;
 
   useEffect(() => {
     if (
       !autoSaveEnabled ||
       !studio.role ||
-      !downloadFolder ||
+      !folderBridgeReady ||
+      !selectedDownloadFolderName ||
       !cleaned ||
       isCurrentTrialOutput ||
       renameInProgress ||
@@ -643,9 +781,12 @@ function StudioApp() {
     autoSaveEnabled,
     cleaned,
     downloadFolder,
+    folderBridgeReady,
     handleDownload,
     isCurrentTrialOutput,
     renameInProgress,
+    selectedDownloadFolderName,
+    sharedFolderRevision,
     studio.role,
   ]);
 
@@ -729,12 +870,18 @@ function StudioApp() {
                       <FolderOpen size={17} className="shrink-0 text-emerald-700 dark:text-emerald-400" />
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                          {downloadFolder ? `Downloads go to ${downloadFolder.name}` : 'Choose where cleaned images are saved'}
+                          {selectedDownloadFolderName
+                            ? `Downloads go to ${selectedDownloadFolderName}`
+                            : 'Choose where cleaned images are saved'}
                         </p>
                         <p className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">
-                          {downloadFolder
-                            ? 'This folder stays selected for every image in this session.'
-                            : 'Select a folder before uploading your images.'}
+                          {extensionAvailable
+                            ? selectedDownloadFolderName
+                              ? 'Shared with the extension.'
+                              : 'Choose a folder in the extension panel.'
+                            : selectedDownloadFolderName
+                              ? 'This folder stays selected in this browser.'
+                              : 'Select a folder before uploading your images.'}
                         </p>
                       </div>
                     </div>
@@ -758,8 +905,8 @@ function StudioApp() {
                         onClick={handleToggleAutoSave}
                         aria-pressed={autoSaveEnabled}
                         title={
-                          downloadFolder
-                            ? `Automatically save cleaned images to ${downloadFolder.name}`
+                          selectedDownloadFolderName
+                            ? `Automatically save cleaned images to ${selectedDownloadFolderName}`
                             : 'Auto-save cleaned images after choosing a folder'
                         }
                         className={`focus-ring inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
@@ -774,13 +921,19 @@ function StudioApp() {
                       <button
                         type="button"
                         onClick={handleChooseDownloadFolder}
+                        disabled={!folderBridgeReady}
                         className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-zinc-900 dark:text-emerald-300 dark:hover:bg-zinc-800"
                       >
                         <FolderOpen size={14} />
-                        {downloadFolder ? 'Change folder' : 'Choose folder'}
+                        {selectedDownloadFolderName ? 'Change folder' : 'Choose folder'}
                       </button>
                     </div>
                   </div>
+                )}
+                {folderSelectionStatus && (
+                  <p role="status" className="mb-3 text-xs text-emerald-700 dark:text-emerald-400">
+                    {folderSelectionStatus}
+                  </p>
                 )}
                 {autoPasteStatus && (
                   <p role="status" className="mb-3 text-xs text-amber-700 dark:text-amber-400">
@@ -853,7 +1006,7 @@ function StudioApp() {
                 cleaned={cleaned}
                 downloadFolderName={
                   studio.role && !isCurrentTrialOutput
-                    ? downloadFolder?.name || null
+                    ? selectedDownloadFolderName
                     : null
                 }
                 onDownload={handleDownload}
@@ -1128,7 +1281,7 @@ function StudioApp() {
           {cleaned && audit && studio.role && !isCurrentTrialOutput && (
             <CleanResultCard
               cleaned={cleaned}
-              downloadFolderName={downloadFolder?.name || null}
+              downloadFolderName={selectedDownloadFolderName}
               downloadStatus={downloadStatus}
               savingDownload={savingDownload}
               downloadDisabled={renameInProgress}
@@ -1207,7 +1360,7 @@ function StudioApp() {
         cleaned={cleaned}
         downloadFolderName={
           studio.role && !isCurrentTrialOutput
-            ? downloadFolder?.name || null
+            ? selectedDownloadFolderName
             : null
         }
         downloadStatus={downloadStatus}
